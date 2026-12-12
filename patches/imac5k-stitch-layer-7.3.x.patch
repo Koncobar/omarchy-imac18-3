@@ -778,7 +778,7 @@ Not-Yet-Signed-off-by: mr_projects
 +	if (!amdgpu_dm_has_tiled_stitch_panel(adev))
 +		return;
 +
-+	mod_delayed_work(system_wq, &adev->dm.tiled_resync_work,
++	mod_delayed_work(system_percpu_wq, &adev->dm.tiled_resync_work,
 +			 msecs_to_jiffies(250));
 +}
 +

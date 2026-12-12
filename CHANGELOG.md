@@ -2,6 +2,10 @@
 
 What changed for someone running the patcher, newest first. Small fixes count. The commit history has the detail.
 
+## 2026-12-12
+
+- **Native 5K works on kernel 7.3 (linux-omarchy 7.3.6-17).** The 5K patch stack is ported to 7.3, where amdgpu_dm.c was split. Booted on the iMac18,3: 5120x2880 at 59.98 Hz, 10-bit, one display, both tiles at 4 lanes HBR2, no flip or link errors, no seam shear or flicker. `--apply 5k` now accepts 7.3. Also fixed: the build could not find the source revision of a linux-omarchy package built before its release PR merged, and it tried to apply the NVIDIA and IPU7 patches from the PKGBUILD to the kernel tree. `imac-alt-entry` now finds the default UKI of linux-omarchy (`omarchy_linux-omarchy.efi`), so `promote` verifies it.
+
 ## 2026-11-07
 
 - **Auto-brightness is ready for wluma 5.** wluma 5.0 moved its learned brightness to `~/.local/state/wluma` and now remembers it by measured light level instead of named bands. It also turned on two things by default: dimming the screen to 30% after two minutes idle (which fights Omarchy's own idle and screensaver) and taking over the display's colour (gamma) control (which locks out Omarchy's night light). A config written for wluma 4 left both on, and the status still said "applied". The patcher now turns both off on wluma 5, stops writing the light bands wluma no longer uses (it only keeps them while old lessons still need migrating), seeds a fresh install's starting curve in the new format, and shows `partial` when the installed wluma is newer than its config. Your learned brightness carries over unchanged. After a wluma upgrade, run `./scripts/imac-patcher --apply autobright`.

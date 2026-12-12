@@ -14,12 +14,12 @@ before the carried patches are dropped.
 
 ## 5K on kernel 7.3
 
-The 5K module is verified on 7.1.x/7.2.x. The 7.3 port is built (lean core,
-stitch layer, hide-slave, hpd skip: `patches/*-7.3.x.patch`) and applies to
-linux-omarchy 7.3.6-17, but is not boot-tested: stage it with `imac-alt-entry`,
-then raise `SUPPORTED_5K_SERIES` in `scripts/imac-patcher`. Left out of the
-port: taprobane99's gmc_v7/v8 vbios-fb-size and dce100 `all_displays_in_sync`
-changes; revisit if the boot shows a framebuffer or sync fault. Original plan,
+The 5K module is verified on 7.1.x, 7.2.x and 7.3.6 (booted on the 18,3 on
+2026-12-12; patches/*-7.3.x.patch). Left out of the 7.3 port: taprobane99's
+gmc_v7/v8 vbios-fb-size and dce100 `all_displays_in_sync` changes; revisit if a
+boot shows a framebuffer or sync fault. Not yet checked on 7.3: the warm-reboot
+firmware logo and the shutdown handoff. Original plan,
+
 for reference: port
 from taprobane99's slim 7.3-rc1 patch (drm/amd#4455, about 290 lines: wake and
 tiles only) plus the three pieces it leaves out: the deterministic genlock, the

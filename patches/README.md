@@ -112,8 +112,8 @@ running kernel.
   verified against those series (the same diff applies to both). 7.3.x has its
   own set (`*-7.3.x`): amdgpu_dm.c was split in 7.3, so the connector-side hunks
   moved to `amdgpu_dm_connector.c`. The 7.3 set applies with no fuzz to
-  linux-omarchy 7.3.6-17 and builds against its headers, but is **not yet
-  boot-tested** (`imac-patcher` still gates 5K to 7.1/7.2 until it is). The
+  linux-omarchy 7.3.6-17, builds against its headers, and was booted on the
+  iMac18,3 (5120x2880, both tiles up, no errors). The
   script refuses any other series, because the amdgpu display code changes
   between versions and a mis-applied patch means a broken GPU module. Each new
   series needs a human re-port first; re-running the script is not enough.

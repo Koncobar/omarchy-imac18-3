@@ -37,7 +37,7 @@ newest_kernel() { local d; for d in /usr/lib/modules/*/kernel; do d="${d%/kernel
 TARGET_KREL="$(newest_kernel)"; TARGET_KREL="${TARGET_KREL:-$KREL}"
 TARGET_KSERIES="$(cut -d. -f1-2 <<<"$TARGET_KREL")"
 kernel_pending() { [[ "$TARGET_KREL" != "$KREL" ]]; }
-SUPPORTED_5K_SERIES="7.1 7.2"
+SUPPORTED_5K_SERIES="7.1 7.2 7.3"
 LIMINE_DEFAULT=/etc/default/limine
 VIDEO_4K='video=eDP-1:3840x2160@60e'
 MONITORS_LUA="${HOME}/.config/hypr/monitors.lua"

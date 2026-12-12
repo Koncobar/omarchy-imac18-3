@@ -6,7 +6,7 @@
 
 ![hardware](https://img.shields.io/badge/hardware-iMac18,3-111?logo=apple&logoColor=white)
 ![display](https://img.shields.io/badge/display-5120×2880-e91e63)
-![kernel](https://img.shields.io/badge/kernel-7.1–7.2.5-1f6feb?logo=linux&logoColor=white)
+![kernel](https://img.shields.io/badge/kernel-7.1–7.3.6-1f6feb?logo=linux&logoColor=white)
 ![omarchy](https://img.shields.io/badge/Omarchy-4.0.4_verified-2ea043)
 [![built for Omarchy](https://img.shields.io/badge/built_for-Omarchy-7c3aed?logo=archlinux&logoColor=white)](https://omarchy.org)
 ![reversible](https://img.shields.io/badge/every_change-reversible-2ea043)
