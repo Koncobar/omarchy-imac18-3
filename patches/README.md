@@ -108,11 +108,15 @@ running kernel.
 
 ## The rules
 
-- **Version gate.** The patch is verified against kernel **7.1.x and 7.2.x
-  source** (the same diff applies to both). The script refuses any other series,
-  because the amdgpu display code changes between versions and a mis-applied
-  patch means a broken GPU module. Moving to 7.3+ needs a human re-port first —
-  re-running the script is not enough.
+- **Version gate.** The 7.1.x and 7.2.x patches (`*-7.2.x`, `*-7.x`) are
+  verified against those series (the same diff applies to both). 7.3.x has its
+  own set (`*-7.3.x`): amdgpu_dm.c was split in 7.3, so the connector-side hunks
+  moved to `amdgpu_dm_connector.c`. The 7.3 set applies with no fuzz to
+  linux-omarchy 7.3.6-17 and builds against its headers, but is **not yet
+  boot-tested** (`imac-patcher` still gates 5K to 7.1/7.2 until it is). The
+  script refuses any other series, because the amdgpu display code changes
+  between versions and a mis-applied patch means a broken GPU module. Each new
+  series needs a human re-port first; re-running the script is not enough.
 
 - **Try a new build safely.** A new amdgpu build never has to replace the working
   one to be tested: boot it from its own `imac-alt-entry`, or keep a spare
