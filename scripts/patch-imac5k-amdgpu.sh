@@ -91,8 +91,7 @@ case "$KSERIES" in
 	PATCH_FILE="${PATCHES}/imac5k-lean-core-7.3.x.patch"
 	EXTRA_PATCHES=("${PATCHES}/imac5k-stitch-layer-7.3.x.patch"
 		"${PATCHES}/imac5k-stitch-hide-slave-7.3.x.patch"
-		"${PATCHES}/amdgpu-hpd-skip-during-reset-7.3.x.patch"
-		"${PATCHES}/imac5k-stitch-scaled-4k-7.3.x.patch") ;;
+		"${PATCHES}/amdgpu-hpd-skip-during-reset-7.3.x.patch") ;;
 *)
 	PATCH_FILE="${PATCHES}/imac5k-lean-core-7.2.x.patch"
 	EXTRA_PATCHES=("${PATCHES}/imac5k-stitch-layer-7.x.patch"
