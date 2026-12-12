@@ -1,0 +1,435 @@
+drm/amd/display: scaled 4K mode on the stitched Apple 5K panel
+
+On top of the stitch layer. The stitched root connector offers one mode, the
+panel's native 5120x2880. This adds a second, three quarters of it (3840x2160
+on the iMac18,3), so the desktop can render at 4K and the display hardware
+scales it up, as macOS does for "scaled" resolutions.
+
+The link timing stays the panel's native one (both tiles, 1:1, unchanged); the
+two tile planes scale their half of the 3840x2160 picture up to the tile:
+
+  * the stitched root always scales (a non-native mode takes the native
+    timing, never its own timing on the wire);
+  * the tile planes take their source from the plane's own source rectangle
+    (half of it each) and scale it to the tile, instead of assuming a
+    full-width source of exactly two tiles;
+  * a mode is a valid stitched mode when it has the shape of the two tiles
+    side by side and is no larger, not only when it is exactly that size;
+  * the peer cursor is shifted by the width of the source the root plane
+    shows (half the crtc mode), not by the tile width. The DCE cursor sits
+    ahead of the scaler and is positioned in surface coordinates, so it
+    scales with the picture. The two are equal for the native mode.
+
+Switching between the two modes does not retrain either link: the stream
+timing is identical, so it takes the existing logical modeset path.
+
+---
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+@@ -3701,19 +3701,23 @@
+ }
+ 
+ /*
+- * Tiled stitch: mirror the hardware cursor onto the peer (right-tile) stream,
+- * shifted left by one tile width so it appears on the right half of the
+- * stitched logical display. The root OTG clips the cursor at its own right
+- * edge; the peer shows the portion that lands in the right tile (x_hotspot
+- * clips the seam). No-op when @peer is NULL (every non-stitched crtc), so
+- * callers can pass dm_crtc_state->stream_peer unconditionally.
++ * Tiled stitch: mirror the hardware cursor onto the peer (right-tile) stream.
++ * The DCE cursor sits ahead of the scaler and is placed in surface (source)
++ * coordinates, so the peer shows the right half of the picture when the
++ * position is shifted left by @src_half, the width of the source the root
++ * plane shows (half the crtc mode: one tile for the native stitched mode, less
++ * for a scaled one). DC adds the peer plane's source x back (translate by
++ * source). The root OTG clips the cursor at its own right edge; the peer shows
++ * the portion that lands in the right half (x_hotspot clips the seam). No-op
++ * when @peer is NULL (every non-stitched crtc), so callers can pass
++ * dm_crtc_state->stream_peer unconditionally.
+  */
+ void amdgpu_dm_tiled_program_peer_cursor(struct dc_stream_state *peer,
++		int src_half,
+ 		struct dc_cursor_attributes *attrs,
+ 		const struct dc_cursor_position *root_pos)
+ {
+ 	struct dc_cursor_position pos = *root_pos;
+-	int tile_w;
+ 	int max_cursor;
+ 	int x;
+ 
+@@ -3723,17 +3727,15 @@
+ 	if (attrs)
+ 		dc_stream_program_cursor_attributes(peer, attrs);
+ 
+-	/* The peer stream carries the tile timing (cloned from the root). */
+-	tile_w = peer->timing.h_addressable;
+ 	max_cursor = peer->ctx->dc->caps.max_cursor_size;
+ 
+-	x = (int)root_pos->x - tile_w;
++	x = (int)root_pos->x - src_half;
+ 	if (!root_pos->enable || x <= -max_cursor) {
+-		/* cursor entirely in the left tile -> nothing on the peer */
++		/* cursor entirely in the left half -> nothing on the peer */
+ 		pos.enable = false;
+ 		pos.x = 0;
+ 	} else if (x < 0) {
+-		/* straddling the tile seam: clip the left part via the hotspot */
++		/* straddling the seam: clip the left part via the hotspot */
+ 		pos.x = 0;
+ 		pos.x_hotspot = root_pos->x_hotspot + (uint32_t)(-x);
+ 	} else {
+@@ -3775,6 +3777,7 @@
+ 						      &position);
+ 			update->cursor_position = &crtc_state->stream->cursor_position;
+ 			amdgpu_dm_tiled_program_peer_cursor(crtc_state->stream_peer,
++						      crtc_state->base.mode.hdisplay / 2,
+ 							      NULL, &position);
+ 		}
+ 		return;
+@@ -3817,6 +3820,7 @@
+ 
+ 		/* apple5k: also light the cursor on the right-tile peer stream. */
+ 		amdgpu_dm_tiled_program_peer_cursor(crtc_state->stream_peer,
++					      crtc_state->base.mode.hdisplay / 2,
+ 						      &attributes, &position);
+ 	}
+ }
+@@ -3983,6 +3987,7 @@
+ 
+ 		/* apple5k: disable the native peer cursor too on this transition. */
+ 		amdgpu_dm_tiled_program_peer_cursor(acrtc_state->stream_peer,
++					      acrtc_state->base.mode.hdisplay / 2,
+ 						      NULL, &cursor_position);
+ 		stream_update_needed = true;
+ 	}
+@@ -4063,19 +4068,24 @@
+ 		 * carries the tile size (forced at stream creation).
+ 		 */
+ 		if (acrtc_state->stream_peer && dm_new_plane_state->dc_state_peer &&
+-		    plane == pcrtc->primary && new_plane_state->fb &&
+-		    new_plane_state->fb->width >=
+-			    2 * acrtc_state->stream->timing.h_addressable) {
++		    plane == pcrtc->primary && new_plane_state->fb) {
++			struct dc_scaling_info *root_scaling = &bundle->scaling_infos[planes_count];
+ 			int tile_w = acrtc_state->stream->timing.h_addressable;
+ 			int tile_h = acrtc_state->stream->timing.v_addressable;
++			int src_x = root_scaling->src_rect.x;
++			int src_y = root_scaling->src_rect.y;
++			int src_half = root_scaling->src_rect.width / 2;
++			int src_h = root_scaling->src_rect.height;
+ 
+ 			/* Copy first (keeps scaling_quality etc.), then reconcile
+-			 * all rects (incl. clip) to tile stream space. */
+-			tiled_peer_scaling = bundle->scaling_infos[planes_count];
+-			tiled_stitch_set_scaling(&tiled_peer_scaling, tile_w,
+-						 tile_w, tile_h);
+-			tiled_stitch_set_scaling(&bundle->scaling_infos[planes_count],
+-						 0, tile_w, tile_h);
++			 * all rects (incl. clip) to tile stream space. The source
++			 * is half the picture; a smaller picture than the panel's
++			 * is scaled up to the tile by the plane. */
++			tiled_peer_scaling = *root_scaling;
++			tiled_stitch_set_scaling(&tiled_peer_scaling, src_x + src_half,
++						 src_y, src_half, src_h, tile_w, tile_h);
++			tiled_stitch_set_scaling(root_scaling, src_x, src_y,
++						 src_half, src_h, tile_w, tile_h);
+ 		}
+ 
+ 		plane_needs_flip = old_plane_state->fb && new_plane_state->fb;
+@@ -4104,9 +4114,7 @@
+ 		 * its reuse of this index's flip_addr/plane_info (just filled) is
+ 		 * valid. */
+ 		if (acrtc_state->stream_peer && dm_new_plane_state->dc_state_peer &&
+-		    plane == pcrtc->primary && new_plane_state->fb &&
+-		    new_plane_state->fb->width >=
+-			    2 * acrtc_state->stream->timing.h_addressable) {
++		    plane == pcrtc->primary && new_plane_state->fb) {
+ 			tiled_peer_plane = dm_new_plane_state->dc_state_peer;
+ 			tiled_peer_idx = planes_count;
+ 		}
+@@ -4777,6 +4785,7 @@
+ 			dc_exit_ips_for_hw_access(dm->dc);
+ 			dc_stream_program_cursor_position(dm_old_crtc_state->stream, &position);
+ 			amdgpu_dm_tiled_program_peer_cursor(dm_old_crtc_state->stream_peer,
++						      dm_old_crtc_state->base.mode.hdisplay / 2,
+ 							      NULL, &position);
+ 			mutex_unlock(&dm->dc_lock);
+ 		}
+@@ -6006,10 +6015,9 @@
+ 			 */
+ 			if (amdgpu_dm_link_is_tiled_stitch_root(new_stream->link) &&
+ 			    !dm_new_crtc_state->stream_peer &&
+-			    new_crtc_state->mode.hdisplay ==
+-				    2 * (int)new_stream->timing.h_addressable &&
+-			    new_crtc_state->mode.vdisplay ==
+-				    (int)new_stream->timing.v_addressable) {
++			    amdgpu_dm_tiled_stitch_mode_fits_tile(&new_crtc_state->mode,
++					new_stream->timing.h_addressable,
++					new_stream->timing.v_addressable)) {
+ 				struct dc_stream_state *peer =
+ 					create_tiled_peer_stream(dm->dc,
+ 						dm_state->context, new_stream);
+@@ -6456,10 +6464,13 @@
+ 		if (dm_new_crtc_state->stream_peer &&
+ 		    dm_new_crtc_state->stream &&
+ 		    new_plane_state->fb &&
+-		    new_plane_state->fb->width >=
+-			    2 * dm_new_crtc_state->stream->timing.h_addressable) {
++		    plane->type == DRM_PLANE_TYPE_PRIMARY) {
+ 			int tile_w = dm_new_crtc_state->stream->timing.h_addressable;
+ 			int tile_h = dm_new_crtc_state->stream->timing.v_addressable;
++			int src_x = dc_new_plane_state->src_rect.x;
++			int src_y = dc_new_plane_state->src_rect.y;
++			int src_half = dc_new_plane_state->src_rect.width / 2;
++			int src_h = dc_new_plane_state->src_rect.height;
+ 			struct dc_plane_state *peer_plane = dc_create_plane_state(dc);
+ 
+ 			if (!peer_plane) {
+@@ -6477,10 +6488,10 @@
+ 
+ 			/* Root plane -> left half; peer plane -> right half. All
+ 			 * rects (incl. clip) reconciled to tile stream space. */
+-			tiled_stitch_set_plane_rects(dc_new_plane_state, 0,
+-						     tile_w, tile_h);
+-			tiled_stitch_set_plane_rects(peer_plane, tile_w,
+-						     tile_w, tile_h);
++			tiled_stitch_set_plane_rects(dc_new_plane_state, src_x, src_y,
++						     src_half, src_h, tile_w, tile_h);
++			tiled_stitch_set_plane_rects(peer_plane, src_x + src_half, src_y,
++						     src_half, src_h, tile_w, tile_h);
+ 			peer_plane->update_bits.full_update = 1;
+ 
+ 			if (!dc_state_add_plane(dc, dm_new_crtc_state->stream_peer,
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+@@ -183,6 +183,22 @@
+ 	return true;
+ }
+ 
++/*
++ * True when @mode shows the whole stitched panel's picture at some scale: the
++ * same shape as the two tiles side by side (2 * tile_w by tile_h), no larger.
++ * The native stitched mode is one; a smaller one of the same shape (4K on a 5K
++ * panel) is shown by scaling each tile's half of the picture up to the tile.
++ */
++bool amdgpu_dm_tiled_stitch_mode_fits_tile(const struct drm_display_mode *mode,
++					   int tile_w, int tile_h)
++{
++	if (tile_w <= 0 || tile_h <= 0 || mode->hdisplay <= 0 || mode->vdisplay <= 0)
++		return false;
++
++	return mode->hdisplay <= 2 * tile_w &&
++	       (u64)mode->hdisplay * tile_h == (u64)mode->vdisplay * 2 * tile_w;
++}
++
+ bool amdgpu_dm_tiled_stitch_mode_is_stitched(
+ 		const struct drm_connector *connector,
+ 		const struct drm_display_mode *mode)
+@@ -193,7 +209,7 @@
+ 	if (!amdgpu_dm_connector_tiled_stitch_geometry(connector, &tile_w, &tile_h))
+ 		return false;
+ 
+-	if (mode->hdisplay != 2 * tile_w || mode->vdisplay != tile_h)
++	if (!amdgpu_dm_tiled_stitch_mode_fits_tile(mode, tile_w, tile_h))
+ 		return false;
+ 
+ 	list_for_each_entry(listed, &connector->probed_modes, head) {
+@@ -268,17 +284,18 @@
+ }
+ 
+ /*
+- * Point a tile plane at one half of the full-width framebuffer: @src_x
+- * selects the left (0) or right (tile_w) viewport, and dst/clip are the full
+- * tile (stream space). All three rects MUST be in tile stream space --
+- * leaving clip_rect at the stitched crtc size produces an invalid pipe
+- * (grey/wedge).
++ * Point a tile plane at one half of the stitched framebuffer: the source is
++ * the (src_x, src_y, src_w x src_h) region of it (the left or right half of
++ * what the crtc shows), and dst/clip are the full tile (stream space), so a
++ * smaller stitched mode is scaled up by the plane. All three rects MUST be in
++ * tile stream space -- leaving clip_rect at the stitched crtc size produces an
++ * invalid pipe (grey/wedge).
+  */
+-void tiled_stitch_set_plane_rects(struct dc_plane_state *p, int src_x,
+-					 int tile_w, int tile_h)
++void tiled_stitch_set_plane_rects(struct dc_plane_state *p, int src_x, int src_y,
++				  int src_w, int src_h, int tile_w, int tile_h)
+ {
+-	p->src_rect.x = src_x; p->src_rect.y = 0;
+-	p->src_rect.width = tile_w; p->src_rect.height = tile_h;
++	p->src_rect.x = src_x; p->src_rect.y = src_y;
++	p->src_rect.width = src_w; p->src_rect.height = src_h;
+ 	p->dst_rect.x = 0; p->dst_rect.y = 0;
+ 	p->dst_rect.width = tile_w; p->dst_rect.height = tile_h;
+ 	p->clip_rect.x = 0; p->clip_rect.y = 0;
+@@ -286,11 +303,11 @@
+ }
+ 
+ /* Same, for a dc_scaling_info used on the flip path. */
+-void tiled_stitch_set_scaling(struct dc_scaling_info *s, int src_x,
+-				     int tile_w, int tile_h)
++void tiled_stitch_set_scaling(struct dc_scaling_info *s, int src_x, int src_y,
++			      int src_w, int src_h, int tile_w, int tile_h)
+ {
+-	s->src_rect.x = src_x; s->src_rect.y = 0;
+-	s->src_rect.width = tile_w; s->src_rect.height = tile_h;
++	s->src_rect.x = src_x; s->src_rect.y = src_y;
++	s->src_rect.width = src_w; s->src_rect.height = src_h;
+ 	s->dst_rect.x = 0; s->dst_rect.y = 0;
+ 	s->dst_rect.width = tile_w; s->dst_rect.height = tile_h;
+ 	s->clip_rect.x = 0; s->clip_rect.y = 0;
+@@ -2146,8 +2163,8 @@
+ 	 * amdgpu_dm_tiled_stitch_apply_tile_timing() sets src/dst itself.
+ 	 */
+ 	if (stream->link && amdgpu_dm_link_is_tiled_stitch_root(stream->link) &&
+-	    mode->hdisplay == 2 * (int)stream->timing.h_addressable &&
+-	    mode->vdisplay == (int)stream->timing.v_addressable) {
++	    amdgpu_dm_tiled_stitch_mode_fits_tile(mode, stream->timing.h_addressable,
++						  stream->timing.v_addressable)) {
+ 		stream->src.x = 0; stream->src.y = 0;
+ 		stream->src.width = stream->timing.h_addressable;
+ 		stream->src.height = stream->timing.v_addressable;
+@@ -2207,6 +2224,13 @@
+ 		link = dm_wbcon->link;
+ 	}
+ 
++	/*
++	 * A stitched root always shows a (possibly smaller) mode on the panel's
++	 * native timing: the planes do the scaling, never the link timing.
++	 */
++	if (link && amdgpu_dm_link_is_tiled_stitch_root(link))
++		scale = true;
++
+ 	if (!aconnector || !aconnector->dc_sink) {
+ 		sink = create_fake_sink(dev, link);
+ 		if (!sink)
+@@ -3067,6 +3091,39 @@
+ }
+ 
+ /*
++ * Tiled stitch: also offer the stitched panel at three quarters of its size
++ * (4K on a 5K panel). The link timing stays the panel's native one; each
++ * tile's plane scales its half of the smaller picture up to the tile. Returns
++ * the number of modes added (0 or 1).
++ */
++static int amdgpu_dm_add_tiled_stitch_scaled_modes(struct drm_connector *connector,
++						   const struct drm_display_mode *native,
++						   int tile_w, int tile_h)
++{
++	struct drm_display_mode *scaled;
++	int w = 2 * tile_w * 3 / 4;
++	int h = tile_h * 3 / 4;
++
++	/* Three quarters of the stitched size, same shape; only when it is whole. */
++	if ((2 * tile_w * 3) % 4 || (tile_h * 3) % 4)
++		return 0;
++
++	scaled = drm_cvt_mode(connector->dev, w, h, drm_mode_vrefresh(native),
++			      false, false, false);
++	if (!scaled)
++		return 0;
++
++	scaled->type = DRM_MODE_TYPE_DRIVER;
++	drm_mode_set_name(scaled);
++	drm_mode_probed_add(connector, scaled);
++
++	drm_info(connector->dev,
++		 "TILED_STITCH: added scaled mode %s on %s\n",
++		 scaled->name, connector->name);
++	return 1;
++}
++
++/*
+  * Tiled stitch: synthesize the stitched full-width mode on the root tile's
+  * connector by doubling the per-tile native mode horizontally (hdisplay,
+  * sync, total and pixel clock x2; vertical timing unchanged, so the refresh
+@@ -3074,7 +3131,8 @@
+  * real tile timing by amdgpu_dm_tiled_stitch_apply_tile_timing(). The
+  * stitched mode becomes the only exposed mode; per-tile modes are removed
+  * because selecting one would bypass the peer stream and light only one tile.
+- * Returns the number of modes left in the probed list (0 or 1).
++ * Returns the number of modes left in the probed list (0, or the stitched mode
++ * plus its scaled ones).
+  */
+ static int amdgpu_dm_replace_tiled_stitch_modes(struct drm_connector *connector)
+ {
+@@ -3125,7 +3183,8 @@
+ 		drm_info(connector->dev,
+ 			 "TILED_STITCH: kept synthesized stitched mode %s on %s (tile %dx%d)\n",
+ 			 existing_stitched->name, connector->name, tile_w, tile_h);
+-		return 1;
++		return 1 + amdgpu_dm_add_tiled_stitch_scaled_modes(connector, existing_stitched,
++								   tile_w, tile_h);
+ 	}
+ 
+ 	stitched = drm_mode_duplicate(connector->dev, tile_mode);
+@@ -3155,7 +3214,8 @@
+ 		 "TILED_STITCH: exposed only stitched mode %s on %s (tile %dx%d)\n",
+ 		 stitched->name, connector->name, tile_w, tile_h);
+ 
+-	return 1;
++	return 1 + amdgpu_dm_add_tiled_stitch_scaled_modes(connector, stitched,
++							   tile_w, tile_h);
+ }
+ 
+ /*
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.h
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.h
+@@ -84,15 +84,17 @@
+ bool amdgpu_dm_link_is_tiled_stitch_root(const struct dc_link *link);
+ bool amdgpu_dm_connector_tiled_stitch_geometry(const struct drm_connector *connector,
+ 					       int *tile_w, int *tile_h);
++bool amdgpu_dm_tiled_stitch_mode_fits_tile(const struct drm_display_mode *mode,
++					   int tile_w, int tile_h);
+ bool amdgpu_dm_tiled_stitch_mode_is_stitched(const struct drm_connector *connector,
+ 					     const struct drm_display_mode *mode);
+ bool amdgpu_dm_tiled_stitch_has_live_root_stream(const struct amdgpu_dm_connector *aconnector,
+ 						 const struct dm_crtc_state *dm_old_crtc_state,
+ 						 const struct drm_crtc_state *new_crtc_state);
+-void tiled_stitch_set_plane_rects(struct dc_plane_state *p, int src_x,
+-				  int tile_w, int tile_h);
+-void tiled_stitch_set_scaling(struct dc_scaling_info *s, int src_x,
+-			      int tile_w, int tile_h);
++void tiled_stitch_set_plane_rects(struct dc_plane_state *p, int src_x, int src_y,
++				  int src_w, int src_h, int tile_w, int tile_h);
++void tiled_stitch_set_scaling(struct dc_scaling_info *s, int src_x, int src_y,
++			      int src_w, int src_h, int tile_w, int tile_h);
+ 
+ void dm_restore_drm_connector_state(struct drm_device *dev,
+ 				    struct drm_connector *connector);
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.c
+@@ -1662,7 +1662,8 @@
+ 			dc_stream_program_cursor_position(crtc_state->stream,
+ 						      &position);
+ 			amdgpu_dm_tiled_program_peer_cursor(crtc_state->stream_peer,
+-							    NULL, &position);
++						    crtc_state->base.mode.hdisplay / 2,
++						    NULL, &position);
+ 
+ 			amdgpu_dm_ism_commit_event(
+ 				&amdgpu_crtc->ism,
+@@ -1710,6 +1711,7 @@
+ 
+ 		/* Tiled stitch: also light the cursor on the right-tile peer stream. */
+ 		amdgpu_dm_tiled_program_peer_cursor(crtc_state->stream_peer,
++						    crtc_state->base.mode.hdisplay / 2,
+ 						    &attributes, &position);
+ 
+ 		amdgpu_dm_ism_commit_event(
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.h
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_plane.h
+@@ -37,8 +37,12 @@
+ void amdgpu_dm_plane_handle_cursor_update(struct drm_plane *plane,
+ 			  struct drm_plane_state *old_plane_state);
+ 
+-/* Tiled stitch: mirror the cursor onto the right-tile peer stream. */
++/*
++ * Tiled stitch: mirror the cursor onto the right-tile peer stream, shifted
++ * left by @src_half (half the width the crtc mode shows).
++ */
+ void amdgpu_dm_tiled_program_peer_cursor(struct dc_stream_state *peer,
++		int src_half,
+ 		struct dc_cursor_attributes *attrs,
+ 		const struct dc_cursor_position *root_pos);
+ 
