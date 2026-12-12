@@ -28,17 +28,16 @@
 # ───────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
-PATCH_KVER_SUPPORTED="7.1 7.2"   # kernel series this patch is verified to apply to
+PATCH_KVER_SUPPORTED="7.1 7.2 7.3"   # kernel series this patch is verified to apply to
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATCHES="${SCRIPT_DIR}/../patches"
 # The stack: the lean core (the upstream candidate), then the stitch layer that
 # presents both tiles as one output, then its one-display fix. Each must apply
-# cleanly to pristine source, in this order, or nothing is installed.
-PATCH_FILE="${SCRIPT_DIR}/../patches/imac5k-lean-core-7.2.x.patch"
-EXTRA_PATCHES=("${SCRIPT_DIR}/../patches/imac5k-stitch-layer-7.x.patch"
-	"${SCRIPT_DIR}/../patches/imac5k-stitch-hide-slave.patch"
-	"${SCRIPT_DIR}/../patches/amdgpu-hpd-skip-during-reset.patch"
-	"${SCRIPT_DIR}/../patches/amdgpu-vce-suspend-in-reset.patch"
-	"${SCRIPT_DIR}/../patches/amdgpu-vce3-ring-align-mask.patch")
+# cleanly to pristine source, in this order, or nothing is installed. The
+# display patches are per kernel series (amdgpu_dm.c was split in 7.3); they are
+# chosen once the target series is known, below.
+PATCH_FILE=""
+EXTRA_PATCHES=()
 WORK="${IMAC5K_WORK:-$(getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6)/.cache/kernel-5k-build}"
 RUNNING_KREL="$(uname -r)"                # e.g. 7.2.2-arch1-1
 
@@ -86,6 +85,21 @@ installed_kernels() { local d; for d in /usr/lib/modules/*/kernel; do d="${d%/ke
 KREL="${TARGET_KREL:-$RUNNING_KREL}"
 KVER="${KREL%%-*}"                        # e.g. 7.2.2
 KSERIES="${KVER%.*}"                      # e.g. 7.2
+# 7.1/7.2 share one set of display patches; 7.3 split amdgpu_dm.c and has its own.
+case "$KSERIES" in
+7.3)
+	PATCH_FILE="${PATCHES}/imac5k-lean-core-7.3.x.patch"
+	EXTRA_PATCHES=("${PATCHES}/imac5k-stitch-layer-7.3.x.patch"
+		"${PATCHES}/imac5k-stitch-hide-slave-7.3.x.patch"
+		"${PATCHES}/amdgpu-hpd-skip-during-reset-7.3.x.patch") ;;
+*)
+	PATCH_FILE="${PATCHES}/imac5k-lean-core-7.2.x.patch"
+	EXTRA_PATCHES=("${PATCHES}/imac5k-stitch-layer-7.x.patch"
+		"${PATCHES}/imac5k-stitch-hide-slave.patch"
+		"${PATCHES}/amdgpu-hpd-skip-during-reset.patch") ;;
+esac
+EXTRA_PATCHES+=("${PATCHES}/amdgpu-vce-suspend-in-reset.patch"
+	"${PATCHES}/amdgpu-vce3-ring-align-mask.patch")
 MODDIR="/usr/lib/modules/${KREL}/kernel/drivers/gpu/drm/amd/amdgpu"
 BUILDLINK="/usr/lib/modules/${KREL}/build"
 [[ -d "/usr/lib/modules/${KREL}/kernel" ]] \
@@ -175,6 +189,17 @@ prepare_base_patches() {
 		pr="$("${git[@]}" show "$x:$pb" | sed -n 's/^pkgrel=//p')"
 		if [[ $ver == "$KVER" && $pr == "$rel" ]]; then c="$x"; break; fi
 	done < <("${git[@]}" log --format='%H %ct' origin/HEAD -- "$pb")
+	# The package can also be built from the release PR's branch before the PR
+	# is merged (7.3.6-17: built 2026-12-09, merged a day later), so no matching
+	# commit is older than the build. Take the oldest matching commit; the
+	# header comparison below still refuses a source that differs.
+	if [[ -z $c ]]; then
+		while read -r x ct; do
+			ver="$("${git[@]}" show "$x:$pb" | sed -n 's/^pkgver=//p')"
+			pr="$("${git[@]}" show "$x:$pb" | sed -n 's/^pkgrel=//p')"
+			if [[ $ver == "$KVER" && $pr == "$rel" ]]; then c="$x"; fi
+		done < <("${git[@]}" log --format='%H %ct' origin/HEAD -- "$pb")
+	fi
 	[[ -n $c ]] || die "linux-omarchy ${KVER}-${rel} (built $(date -d "@$built" '+%F %T')) is not in ${OMARCHY_PKGS_REPO} -- cannot reproduce ${KREL}'s source. Nothing installed."
 	dir="$WORK/omarchy-patches-${c:0:12}"; mkdir -p "$dir"
 	while read -r name; do
@@ -187,7 +212,8 @@ prepare_base_patches() {
 		fi
 		BASE_PATCHES+=("$dir/${name%.zst}")
 	done < <("${git[@]}" show "$c:$pb" | awk '/^source=\(/{f=1;next} f&&/^\)/{exit} f' \
-		| sed 's/#.*//; s/{[^}]*}//g; s/[[:space:]]//g' | grep -E '\.patch(\.zst)?$')
+		| sed 's/#.*//; s/{[^}]*}//g; s/[[:space:]]//g' | grep -E '\.patch(\.zst)?$' \
+		| grep -vE '^(ipu7|nvidia|nvidia580)-')   # PKGBUILD prepare() leaves these out of the kernel tree
 	(( ${#BASE_PATCHES[@]} )) || die "found no patches in linux-omarchy's PKGBUILD at ${c:0:12}"
 	BASE_ID="omarchy-pkgs.${c:0:12}"
 	say "${PKGBASE} ${KVER}-${rel}: source = kernel.org ${KVER} + omarchy-pkgs ${c:0:12} (${#BASE_PATCHES[@]} patches)"
