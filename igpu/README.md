@@ -3,7 +3,7 @@
 The iMac18,3 has an Intel HD 630 (8086:5912) next to the Radeon Pro 575. Apple
 firmware hides it unless something announces macOS through the Apple `set_os`
 EFI protocol before the kernel starts; macOS runs it headless (0 framebuffers) and sends Apple's video
-framework -- H.264/HEVC encode and decode -- to it. Nobody has published i915 on
+framework (H.264/HEVC encode and decode) to it. Nobody has published i915 on
 an iMac18,x under Linux; the only upstream attempt (an iMac20,1, Jan-Feb 2026,
 unmerged) blanked the Radeon-driven panel once i915 probed a display it made up.
 
@@ -28,7 +28,7 @@ Each stage was its own non-default Limine entry until the promotion (stage 3); t
    does the OpRegion carry a VBT (`/sys/kernel/debug/dri/*/i915_opregion` needs
    i915, so dump ASLS memory instead). Nothing loads a driver for the iGPU.
    **Result 2026-09-12: it works.** `ImacSetOsStatus` read `set_os v3: vendor ok,
-   version 0x800000000000000E` -- set_os_vendor alone was enough; the version call
+   version 0x800000000000000E`: set_os_vendor alone was enough; the version call
    returned EFI_NOT_FOUND and did not matter. `00:02.0 [8086:5912]` HD 630, subsystem
    Apple 0180, BARs 16M + 256M, D0. vgaarb first marked it boot VGA, then the Radeon
    overrode it (`boot_vga`: Radeon 1, Intel 0); fb0 and the 5K desktop stayed on
@@ -102,7 +102,7 @@ Each stage was its own non-default Limine entry until the promotion (stage 3); t
    Radeon, not the iGPU, caps package C-states; i915 powering the HD 630 off lets the package
    go deeper than the firmware-hidden state). Then:
    - `/etc/mkinitcpio.conf.d/zz-imac-igpu.conf` (i915 first, VBT in the initramfs).
-   - The four options go into `KERNEL_CMDLINE[default]` in `/etc/default/limine` -- it is
+   - The four options go into `KERNEL_CMDLINE[default]` in `/etc/default/limine`: it is
      loaded last and assigns the whole line, so a `limine-entry-tool.d` drop-in has no effect.
    - It first booted through `imac-set-os.efi` from its own "Omarchy iMac" menu entry; stage 2f
      replaced that the same day. The boot chain here is Apple firmware -> OpenCore on an external
@@ -112,7 +112,7 @@ Each stage was its own non-default Limine entry until the promotion (stage 3); t
 2e. **Full brightness range + boot brightness (2026-09-12).** macOS drives the backlight
    controller over 0..65535 (AppleMCCSControlCello via `\_SB.PNLF`; AppleBacklightDisplay
    `brightness` 0-65535, max 500 nits; DarwinDumped iMac18,3), while the firmware's ACPI `_BCL`
-   stops at level 80 and `BSET` sends 655*level -- Linux's 100% was 80% (~400 nits), the same
+   stops at level 80 and `BSET` sends 655*level, so Linux's 100% was 80% (~400 nits), the same
    'Boot Camp is dimmer' gap owners report. `linux-side/acpi/make-bcl100` rewrites only `ABCL`
    to levels 1..100 plus a top step of 101 from the machine's own table (acpi_override hook;
    Apple's table is not in this repo). `BSET` clamps anything above 100 to 0xFFFF, so 101 is
@@ -131,7 +131,7 @@ Each stage was its own non-default Limine entry until the promotion (stage 3); t
    saved level from power-on through the splash. Note: the override's file name must be under
    18 bytes (`lib/earlycpio.c`), hence `imac-bcl100.aml`.
 2f. **One entry, no loader (2026-09-12).** The kernel's own EFI stub already calls `set_os`
-   -- `apple_set_os()` in `drivers/firmware/efi/libstub/x86-stub.c`, for the eight MacBook
+   (`apple_set_os()` in `drivers/firmware/efi/libstub/x86-stub.c`) for the eight MacBook
    Pros in `apple_match_product_name()`. That list is a `char[][15]` stored uncompressed in
    the stub, so `linux-side/mkinitcpio/imac-setos`, a mkinitcpio post hook, rewrites its last
    slot (`MacBookPro16,4`) to `iMac18,3` in every UKI mkinitcpio builds: 14 bytes, the same

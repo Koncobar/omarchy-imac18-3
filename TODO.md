@@ -14,22 +14,26 @@ before the carried patches are dropped.
 
 ## 5K on kernel 7.3
 
-The 5K module is verified on 7.1.x, 7.2.x and 7.3.6 (booted on the 18,3 on
-2026-12-12; patches/*-7.3.x.patch). Left out of the 7.3 port: taprobane99's
-gmc_v7/v8 vbios-fb-size and dce100 `all_displays_in_sync` changes; revisit if a
-boot shows a framebuffer or sync fault. Not yet checked on 7.3: the warm-reboot
-firmware logo and the shutdown handoff. Original plan,
+Ported and booted on the iMac18,3 on 2026-12-12 (`patches/*-7.3.x.patch`).
+Still open:
 
-for reference: port
-from taprobane99's slim 7.3-rc1 patch (drm/amd#4455, about 290 lines: wake and
-tiles only) plus the three pieces it leaves out: the deterministic genlock, the
-reboot/shutdown handoff, and the latch-write-is-not-a-hotplug fix. Keep the
-second-tile wake timing at 300 ms / 30 ms unless it is measured on the 18,3
-(his 100 ms / 3 ms saves at most ~27 ms per boot). `amdgpu-vce3-ring-align-mask.patch` is skipped automatically on any kernel that
-already carries the fix (7.2.15 does, via stable); drop the file once no supported
-kernel needs it.
+- Not checked on 7.3 yet: the warm-reboot firmware logo and the shutdown
+  handoff.
+- Left out of the port: taprobane99's gmc_v7/v8 vbios-fb-size and dce100
+  `all_displays_in_sync` changes. Revisit if a boot shows a framebuffer or sync
+  fault.
+- `amdgpu-vce3-ring-align-mask.patch` is skipped automatically on any kernel
+  that already carries the fix (7.2.15 does, via stable). Drop the file once no
+  supported kernel needs it.
 
-Tested 2026-10-01 on this iMac (his 2026-09-24 version, ported to 7.2.5: the
+taprobane99's slim patch (drm/amd#4455, about 290 lines at 7.3-rc1: wake and
+tiles only) could replace the lean core if it gains the three pieces it leaves
+out: the deterministic genlock, the reboot/shutdown handoff, and the
+latch-write-is-not-a-hotplug fix. Keep the second-tile wake timing at 300 ms /
+30 ms unless it is measured on the 18,3 (his 100 ms / 3 ms saves at most
+~27 ms per boot).
+
+Tested 2026-10-01 on an iMac18,3 (his 2026-09-24 version, ported to 7.2.5: the
 connector hunks go into `amdgpu_dm.c`, and `hpd_rx_irq_work_suspend()` keeps its
 7.2 name): both tiles come up as eDP with correct DisplayID tile properties, and
 aquamarine 0.15 sees the group ("Tile group 1 ... 5120x2880"), but Hyprland 0.56.2
@@ -37,6 +41,15 @@ still makes two side-by-side monitors. So his patch can replace our lean core,
 and the stitch layer stays until Hyprland can combine a tile group into one
 output. Once it can, the stitch layer and `imac5k-stitch-hide-slave.patch` can go
 too, which is most of the 5K module.
+
+## Audio driver on kernel 7.3
+
+The pinned jackdanyell driver (`AUDIO_PIN` in `scripts/imac-patcher`) does not
+build on 7.3: the HDA jack table became a linked list (`codec->jacktbl`,
+`jacktbl_last`, `jacktbl_used` instead of the `jacktbl` array). A port of
+`patch_cirrus/cirrus_apple.h` guarded by `LINUX_VERSION_CODE >= 7.3` runs on the
+test machine. It belongs in the patcher as a patch applied after
+`cs8409-headset-capture.patch`, and upstream on the jackdanyell PR.
 
 ## SD card reader
 
@@ -47,17 +60,17 @@ deliver a byte and the transfer times out. Same with a second card.
 - **Ruled out:** DMA (PIO fails the same), 64-bit DMA, UHS/1.8 V, 1-bit width
   and 100 kHz, every relevant `sdhci` quirk, and the ChromeOS BCM57785 register
   fixup (its registers already hold the values it writes). PCIe ASPM was
-  dropping the reader's interrupts — `setpci -s 04:00.1 CAP_EXP+0x10.W=0x0040`
+  dropping the reader's interrupts: `setpci -s 04:00.1 CAP_EXP+0x10.W=0x0040`
   (and `04:00.0`, `00:1c.1`; reverts on reboot) brings them back, but not data.
-- **Most likely:** the data path in hardware — board wiring or mux, or the
-  reader itself. **Last check:** can macOS read a card in this slot? If not,
+- **Most likely:** the data path in hardware (board wiring or mux, or the
+  reader itself). **Last check:** can macOS read a card in this slot? If not,
   drop the reader from the table instead of tracking it.
-- **Caution:** reload with `modprobe -r`, never sysfs unbind — unbinding while a
+- **Caution:** reload with `modprobe -r`, never sysfs unbind. Unbinding while a
   card is failing wedges the writer in `D` state.
 
 ## Audio: choose speakers while a headset is plugged in
 
-Wanted: the macOS choice — earbuds in, pick Speakers or the internal mic, and
+Wanted: the macOS behaviour. With earbuds in, pick Speakers or the internal mic, and
 have the sound move. Proven not hardware: the driver runs both amplifiers over
 its private I2C path, and only its jack handler ever changes the routing, so
 PipeWire's port switch writes to nothing.
@@ -70,7 +83,7 @@ Driver work, upstreamable on the jackdanyell PR:
 
 After that PipeWire's paths work unchanged and the panel can list every port.
 **Risk:** reconfiguring the playback path inside a jack event once produced a
-continuous tone on the headset output — budget a day with ear-testing.
+continuous tone on the headset output. Budget a day, with ear-testing.
 
 ## Audio: listening tests (speakers not yet judged)
 
@@ -78,15 +91,15 @@ The speakers sound acceptable without an EQ, but that is a first impression,
 not a test. Before deciding whether the 18,3 needs a tuning at all:
 
 1. **Compare against macOS on the same machine** (macOS boots from the external
-   drive): the same tracks at matched loudness, speakers only — bass, voices,
-   harshness at the top.
+   drive): the same tracks at matched loudness, speakers only. Listen for bass,
+   voices and harshness at the top.
 2. **Map the four channels.** Switch the card to the Analog Surround 4.0 profile
    and play a quiet test tone on each channel, to learn which feeds the tweeters
    and which the woofers. Keep the level low: bass sent to a tweeter at volume
    can damage it.
-3. **Find out what the stereo profile does** with those four drivers — whether
+3. **Find out what the stereo profile does** with those four drivers: whether
    each side's woofer and tweeter both get the full-range signal.
-4. **Headphones and EarPods** — the same check on the jack.
+4. **Headphones and EarPods:** the same check on the jack.
 
 If a tuning turns out to be needed, measure it on this machine with a calibrated
 microphone. Other tunings (taprobane99's, bundled by Pronkin's patcher) were
@@ -124,7 +137,7 @@ is Plymouth's sibling check.
 
 ## Parked: speaker EQ
 
-Removed on 2026-09-10 — it had come up empty after a cold boot, and the
+Removed on 2026-09-10: it had come up empty after a cold boot, and the
 speakers seemed acceptable without it (not yet tested properly; see the
 listening tests above). The code and what to fix before it
 returns are in [`parked/speaker-eq/`](parked/speaker-eq/).
@@ -132,7 +145,7 @@ returns are in [`parked/speaker-eq/`](parked/speaker-eq/).
 ## Considered and rejected
 
 - **A fan-curve daemon.** The SMC ramps the fan itself and closes the loop
-  (1200 → 1852 RPM under a two-core burn, CPU held at 93–95 °C); a daemon only
+  (1200 to 1852 RPM under a two-core burn, CPU held at 93-95 °C); a daemon only
   buys the unused top of the range at the cost of noise.
 - **`reboot=pci` instead of the reboot handoff.** It also gives a straight Apple
   logo, but with a longer black gap and without surviving ramoops captures.

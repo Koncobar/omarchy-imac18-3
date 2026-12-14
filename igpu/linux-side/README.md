@@ -31,14 +31,14 @@ Kernel options, in `KERNEL_CMDLINE[default]` of `/etc/default/limine`: `snd_hda_
 - **The middle path used here:** `i915.vbt_firmware=` takes precedence over the OpRegion (`intel_bios_get_vbt()` tries `firmware_get_vbt()` first). A valid VBT with an empty BDB has no child devices, so on a DDI platform `intel_setup_outputs()` iterates an empty encoder list: no connectors, no AUX, no PPS, while the display engine is still initialised. Measured here: DC3→DC5 transitions at idle, the HD 630 runtime-suspends to D3hot, and package pc3 reaches 38% of idle against 0% when the firmware hides the iGPU (pc6/pc7 stay 0 either way; the Radeon caps them).
   - `vbt/make-headless-vbt.py` builds the 70-byte file and checks it against `intel_bios_is_valid_vbt()`. If the file can't be loaded, i915 logs `Requesting VBT firmware … failed` and falls back to `disable_display` alone.
 - With no connectors, `drm_fb_helper` logs `Cannot find any crtc or sizes` and creates no `/dev/fbN`, so Plymouth and fbcon get nothing from i915.
-- `vbt_firmware` is an "unsafe" parameter, so the kernel is tainted `U` — expected.
+- `vbt_firmware` is an "unsafe" parameter, so the kernel is tainted `U`. That is expected.
 - A quirk so iMacs need no `vbt_firmware` was asked for in drm/i915#17042 and declined (closed 2026-09-30): Intel's position is that the firmware's missing VBT has to be corrected at the source, and Apple won't ship one for this model. The external VBT stays the fix.
 
 **GuC/HuC** stay off (the gen9 default). HuC would only add low-power H.264 with CBR/VBR (`i915.enable_guc=2`, which also taints and can wedge the GT if the GuC upload fails). Without it Kaby Lake still encodes H.264 (EncSlice, full rate control, plus low-power CQP) and 8-bit HEVC, up to 4K.
 
 ## 2. Device names and the compositor
 
-- DRM minors are handed out in probe order. i915 loads first from the initramfs, so it takes **card1 + renderD128** and amdgpu gets **card2 + renderD129**. Apps that open "the first render node" (ffmpeg's default, Strata's previews, GStreamer) therefore get Quick Sync with no setting — the macOS split, by default.
+- DRM minors are handed out in probe order. i915 loads first from the initramfs, so it takes **card1 + renderD128** and amdgpu gets **card2 + renderD129**. Apps that open "the first render node" (ffmpeg's default, Strata's previews, GStreamer) therefore get Quick Sync with no setting: the macOS split, by default.
 - `udev/61-imac-dri-names.rules` gives both GPUs stable, colon-free names, keyed on PCI address and bound driver. The `by-path` links won't do: `AQ_DRM_DEVICES` uses `:` as its separator.
 - Hyprland/aquamarine opens every KMS device unless told otherwise, and a GPU with more connected internal panels can be promoted to primary. `hypr/imac-gpu.lua` sets `AQ_DRM_DEVICES=/dev/dri/amd-card`, guarded: only when 00:02.0 exists and the link is there, because an entry that doesn't exist leaves aquamarine with no GPU at all. Wayland, GL and Vulkan clients follow the compositor, so they stay on the Radeon.
 - Never set `LIBVA_DRIVER_NAME` globally: libva applies it to every display (`drivers[0] = driver`) and would break radeonsi. libva already maps i915 → iHD and amdgpu → radeonsi.
@@ -49,11 +49,11 @@ Kernel options, in `KERNEL_CMDLINE[default]` of `/etc/default/limine`: `snd_hda_
 | ffmpeg, Strata, GStreamer | Intel by default (first render node); `-init_hw_device vaapi=amd:/dev/dri/amd-render` for the Radeon |
 | gpu-screen-recorder (Omarchy's recorder) | Always the Radeon: it encodes on the GPU it captures from |
 | OBS, Kdenlive | Pick the VA-API device in their settings |
-| Chromium | Its active GPU (Radeon). `--hardware-video-device-path=/dev/dri/intel-render` makes Intel decode, but the Radeon can't import the frames — leave it |
+| Chromium | Its active GPU (Radeon). `--hardware-video-device-path=/dev/dri/intel-render` makes Intel decode, but the Radeon can't import the frames, so leave it |
 
 ## 3. Audio
 
-On Kaby Lake the iGPU's display-audio codec sits on the PCH HD-Audio link. Once 00:02.0 is visible, `snd_hdac_i915_init()` wants to bind the i915 audio component and returns `-EPROBE_DEFER` until i915 has bound — deferring the whole PCH controller, i.e. the speakers and mics. `snd_hda_core.gpu_bind=0` skips that binding: the PCH controller probes as before (still ALSA card 0, CS8409 at codec 0), and no Intel HDMI codec appears.
+On Kaby Lake the iGPU's display-audio codec sits on the PCH HD-Audio link. Once 00:02.0 is visible, `snd_hdac_i915_init()` wants to bind the i915 audio component and returns `-EPROBE_DEFER` until i915 has bound, which defers the whole PCH controller: the speakers and mics. `snd_hda_core.gpu_bind=0` skips that binding: the PCH controller probes as before (still ALSA card 0, CS8409 at codec 0), and no Intel HDMI codec appears.
 
 ## Rejected along the way
 

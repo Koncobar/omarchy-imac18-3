@@ -1,38 +1,39 @@
-# iMac 5K patch — how it works, and the rules that keep you safe
+# Native 5K: how the patches work, and the rules for using them
 
 The native-5K stack for the iMac18,3's internal tiled panel. Three layers, all
 inside the `amdgpu` module:
 
-1. **Second-tile wake** — a DPCD `0x4F1` root-latch pulse that powers up the
-   hidden right-tile DP link (community work from
-   [drm/amd#4455](https://gitlab.freedesktop.org/drm/amd/-/issues/4455) /
+1. **Second-tile wake.** A DPCD `0x4F1` root-latch pulse powers up the hidden
+   right-tile DP link. Community work from
+   [drm/amd#4455](https://gitlab.freedesktop.org/drm/amd/-/issues/4455) and
    [mcirsta/linux-imac-5k](https://github.com/mcirsta/linux-imac-5k), rebased to
-   7.2.x by taprobane99).
-2. **Single-display stitch** — presents both 2560×2880 tiles to userspace as ONE
+   7.2.x by taprobane99.
+2. **Single-display stitch.** Presents both 2560×2880 tiles to userspace as one
    5120×2880 output, so a compositor without tile support (Hyprland) works
-   unmodified (erik2's commits, hand-ported).
-3. **Genlock** — enables the per-frame CRTC reset for the Apple tile pair so both
-   halves scan in lockstep (`sync_enabled=1`) and the panel is seamless under
-   motion. This fills a standing mainline TODO and is this project's own
-   contribution.
+   unmodified. erik2's commits, ported by hand.
+3. **Genlock.** Enables the per-frame CRTC reset for the Apple tile pair, so both
+   halves scan out in lockstep (`sync_enabled=1`) and the panel stays seamless
+   under motion. This fills a standing TODO in mainline and is the original
+   project's own contribution.
 
-Plus a clean firmware handoff at reboot (atomic shutdown, slave registers
-cleared, panel powered off before the handoff) so Apple's firmware doesn't draw
-a skewed logo on a warm reboot.
+On top of that, a clean firmware handoff at reboot (atomic shutdown, slave
+registers cleared, panel powered off before the handoff), so Apple's firmware
+doesn't draw a skewed logo on a warm reboot.
 
 Boot parameter once installed: `amdgpu.tiled_stitch=1`
 
 ## Install without a second kernel
 
 ```bash
-sudo scripts/patch-imac5k-amdgpu.sh                  # build + swap the amdgpu module
+sudo scripts/patch-imac5k-amdgpu.sh                  # build and swap the amdgpu module
 sudo scripts/patch-imac5k-amdgpu.sh --kernel latest  # build for a kernel you have not booted yet
 sudo scripts/patch-imac5k-amdgpu.sh --restore        # undo everything
 ```
 
-The script rebuilds **only the amdgpu module** and swaps it in, backing up the
-stock module first. It downloads the matching kernel source from kernel.org
-itself — you supply nothing.
+The script rebuilds only the `amdgpu` module and swaps it in, backing up the
+stock module first. It fetches the matching kernel source itself: kernel.org
+for Arch's kernel, kernel.org plus the omarchy-pkgs patch set for
+`linux-omarchy`. You supply nothing.
 
 A kernel update reverts you to stock, so re-run it after one. `--kernel` lets
 that happen *before* the reboot: the new kernel's headers and module tree are
@@ -46,48 +47,62 @@ install.
 
 ## The patch files
 
-The installer applies these in order to pristine kernel source:
+The installer applies these in order to pristine kernel source. The display
+patches exist in two sets, one for 7.1/7.2 and one for 7.3 (`*-7.3.x.patch`),
+because 7.3 split `amdgpu_dm.c` and the connector-side hunks moved to
+`amdgpu_dm_connector.c`. The script picks the set for the target kernel.
 
-- **`imac5k-lean-core-7.2.x.patch`** — the mainline candidate: the panel-ID
-  quirk, tile-peer wiring, `0x4F1` latch pulse, slave AUX pre-detect,
-  source-table revision, stream-enable latch, root EDID re-read, deterministic
-  genlock, the reboot handoff, and a fix so the driver's own latch write is not
-  mistaken for a hotplug. Posted upstream in drm/amd#4455. With this alone the
-  kernel exposes two proper tiles and a tile-aware compositor (Mutter, KWin)
-  stitches them.
-- **`imac5k-stitch-layer-7.x.patch`** — erik2's single-display stitch
-  (`amdgpu.tiled_stitch`) on top of the core, plus its two boot fixes: an early
-  modeset so the disk-password prompt is full width, and a settle-and-resync
-  after tiled commits. Needed only for compositors without tile support, i.e.
-  Hyprland. Upstream will not take this layer.
-- **`imac5k-stitch-hide-slave.patch`** — with the stitch on, the slave tile's
-  connector reports disconnected, so compositors and settings panels see one
-  display instead of offering the tile as a second output.
+- **`imac5k-lean-core-7.2.x.patch`** (7.3: `imac5k-lean-core-7.3.x.patch`): the
+  mainline candidate. The panel-ID quirk, tile-peer wiring, `0x4F1` latch
+  pulse, slave AUX pre-detect, source-table revision, stream-enable latch, root
+  EDID re-read, deterministic genlock, the reboot handoff, and a fix so the
+  driver's own latch write is not mistaken for a hotplug. Posted upstream in
+  drm/amd#4455. With this alone the kernel exposes two proper tiles, and a
+  tile-aware compositor (Mutter, KWin) stitches them.
+- **`imac5k-stitch-layer-7.x.patch`** (7.3: `imac5k-stitch-layer-7.3.x.patch`):
+  erik2's single-display stitch (`amdgpu.tiled_stitch`) on top of the core, plus
+  its two boot fixes: an early modeset so the disk-password prompt is full
+  width, and a settle-and-resync after tiled commits. Needed only for
+  compositors without tile support, such as Hyprland. Upstream will not take
+  this layer.
+- **`imac5k-stitch-hide-slave.patch`** (7.3: `imac5k-stitch-hide-slave-7.3.x.patch`):
+  with the stitch on, the slave tile's connector reports disconnected, so
+  compositors and settings panels see one display instead of offering the tile
+  as a second output.
 
 Then three fixes that aren't about 5K, carried in the same module build:
 
-- **`amdgpu-vce3-ring-align-mask.patch`** — backport of upstream `2ee9836545e6`
-  (drm/amd#5595): since 7.1.6 the VCE 3 encoder can hang the GPU during screen
-  recording or H.264 export. In 7.3; drop it once Arch's kernel has
-  `align_mask = 0x1f` in `vce_v3_0_ring_vm_funcs`.
-- **`amdgpu-hpd-skip-during-reset.patch`** and
-  **`amdgpu-vce-suspend-in-reset.patch`** — make a GPU reset actually recover:
-  the hotplug worker no longer deadlocks against `dm_suspend()`, and VCE
-  suspend no longer aborts the reset. Reported with the patches as
+- **`amdgpu-vce3-ring-align-mask.patch`**: backport of upstream `2ee9836545e6`
+  (drm/amd#5595). Since 7.1.6 the VCE 3 encoder can hang the GPU during screen
+  recording or H.264 export. The fix is in 7.3 and in 7.2.15 via stable; the
+  build notices when the kernel already has it and skips the backport.
+- **`amdgpu-hpd-skip-during-reset.patch`** (7.3: `amdgpu-hpd-skip-during-reset-7.3.x.patch`)
+  and **`amdgpu-vce-suspend-in-reset.patch`**: make a GPU reset actually
+  recover. The hotplug worker no longer deadlocks against `dm_suspend()`, and
+  VCE suspend no longer aborts the reset. Reported with the patches as
   [drm/amd#5810](https://gitlab.freedesktop.org/drm/amd/-/issues/5810).
 
 ```bash
+# 7.1.x and 7.2.x
 patch -p1 < patches/imac5k-lean-core-7.2.x.patch
 patch -p1 < patches/imac5k-stitch-layer-7.x.patch
 patch -p1 < patches/imac5k-stitch-hide-slave.patch
 patch -p1 < patches/amdgpu-hpd-skip-during-reset.patch
 patch -p1 < patches/amdgpu-vce-suspend-in-reset.patch
 patch -p1 < patches/amdgpu-vce3-ring-align-mask.patch
+
+# 7.3.x
+patch -p1 < patches/imac5k-lean-core-7.3.x.patch
+patch -p1 < patches/imac5k-stitch-layer-7.3.x.patch
+patch -p1 < patches/imac5k-stitch-hide-slave-7.3.x.patch
+patch -p1 < patches/amdgpu-hpd-skip-during-reset-7.3.x.patch
+patch -p1 < patches/amdgpu-vce-suspend-in-reset.patch
+patch -p1 < patches/amdgpu-vce3-ring-align-mask.patch   # skip if the kernel already has the fix
 ```
 
-Audio is separate: **`cs8409-headset-capture.patch`** goes on top of the
-jackdanyell CS8409 driver (automatic mic switching, Apple EarPods buttons); the
-patcher's `audio` module applies it and DKMS-builds the result.
+Audio is separate: **`cs8409-headset-capture.patch`** goes on top of
+jackdanyell's CS8409 driver (automatic mic switching, Apple EarPods buttons).
+The patcher's `audio` module applies it and builds the result with DKMS.
 
 ## Trying a build without risking the working one
 
@@ -101,41 +116,41 @@ sudo scripts/imac-alt-entry list
 
 Install the new module, then `stage` it: the image you just built becomes the
 test entry and the known-good module goes back into the default, so the default
-never runs anything untested. `imac-alt-entry` builds a separate UKI from a
-private copy of the module tree instead, for entries that need their own
-cmdline (an extra kernel parameter, say). Both refuse a module whose vermagic is not the
-running kernel.
+never runs anything untested. `imac-alt-entry` instead builds a separate UKI
+from a private copy of the module tree, for entries that need their own
+command line (an extra kernel parameter, say). Both refuse a module whose
+vermagic does not match the running kernel.
 
 ## The rules
 
-- **Version gate.** The 7.1.x and 7.2.x patches (`*-7.2.x`, `*-7.x`) are
-  verified against those series (the same diff applies to both). 7.3.x has its
-  own set (`*-7.3.x`): amdgpu_dm.c was split in 7.3, so the connector-side hunks
-  moved to `amdgpu_dm_connector.c`. The 7.3 set applies with no fuzz to
-  linux-omarchy 7.3.6-17, builds against its headers, and was booted on the
-  iMac18,3 (5120x2880, both tiles up, no errors). The
-  script refuses any other series, because the amdgpu display code changes
-  between versions and a mis-applied patch means a broken GPU module. Each new
-  series needs a human re-port first; re-running the script is not enough.
+- **Version gate.** The 7.1/7.2 set is verified against both series (the same
+  diff applies to each). The 7.3 set applies without fuzz to `linux-omarchy`
+  7.3.6-17, builds against its headers, and has been booted on the iMac18,3
+  (5120×2880, both tiles up, no errors). The script refuses any other series:
+  the amdgpu display code changes between versions, and a mis-applied patch
+  means a broken GPU module. Each new series needs a port by hand first;
+  re-running the script is not enough.
 
-- **Try a new build safely.** A new amdgpu build never has to replace the working
-  one to be tested: boot it from its own `imac-alt-entry`, or keep a spare
-  bootable install to try it on first. A bad module means software rendering
-  until `--restore` — recoverable, but not what you want to discover on your only
-  machine.
+- **Try a new build safely.** A new amdgpu build never has to replace the
+  working one to be tested: boot it from its own `imac-alt-entry`, or try it
+  first on a spare bootable install. A bad module means software rendering
+  until `--restore`. That is recoverable, but not something to discover on
+  your only machine.
 
-- **The vermagic must match.** The script verifies the built kernelrelease equals
-  the kernel it is building for — the running one, or the `--kernel` target — and
-  refuses otherwise. If it refuses, that is it working as designed.
+- **The vermagic must match.** The script checks that the built kernelrelease
+  equals the kernel it is building for (the running one, or the `--kernel`
+  target) and refuses otherwise. If it refuses, it is working as designed.
 
-- **This is a bridge, not the destination.** The endgame is upstreaming (tracked
-  in drm/amd#4455). Once merged, stock kernels do all of this and these patches
-  retire.
+- **Temporary by design.** The goal is upstream, tracked in drm/amd#4455. Once
+  that is merged, stock kernels do all of this and these patches go away.
 
-## Known-good configuration
+## Known-good configurations
 
-- Kernel 7.2.3 + this stack, `amdgpu.tiled_stitch=1`, Omarchy/Hyprland.
-- Result: genuine 5120×2880 as one display, both tiles HBR2×4, 10-bpc, genlocked,
-  seamless under motion, zero GPU faults.
-- Silicon limit, unrelated to this patch: YouTube 4K is CPU-decoded (Polaris has
-  no VP9/AV1 hardware).
+- **Kernel 7.2.3** with the 7.1/7.2 set, `amdgpu.tiled_stitch=1`, Omarchy with
+  Hyprland: 5120×2880 as one display, both tiles at HBR2 ×4, 10 bpc,
+  genlocked, seamless under motion, no GPU faults.
+- **`linux-omarchy` 7.3.6-17** with the 7.3 set, `amdgpu.tiled_stitch=1`,
+  Omarchy 4.6.1: 5120×2880 at 59.98 Hz as one display, both tiles at HBR2 ×4,
+  10-bit, no flip or link errors, no seam shear or flicker.
+- A hardware limit unrelated to this patch: YouTube 4K is decoded on the CPU,
+  because Polaris has no VP9 or AV1 decoder.

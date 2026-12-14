@@ -161,7 +161,7 @@
     <rect x="24" y="12" width="12" height="20" fill="#b6f34a" stroke="none" opacity="0.9"/>
     <rect x="40" y="12" width="12" height="20" fill="#b6f34a" stroke="none" opacity="0.45"/>
   </g>
-  <text x="182" y="95" font-size="21" fill="#8b93b8" letter-spacing="1">ahmadtv / omarchy-imac18-3</text>
+  <text x="182" y="95" font-size="21" fill="#8b93b8" letter-spacing="1">omarchy-imac18-3</text>
 
   <!-- banner box, omarchy style -->
   <g transform="translate(90,150)">
@@ -176,7 +176,7 @@
   <!-- sub line -->
   <text x="92" y="452" font-size="25" fill="#c7cdf5" opacity="0.92"><tspan fill="#b6f34a">5120&#215;2880</tspan>  &#183;  speakers &amp; mic  &#183;  true P3 colour</text>
   <text x="92" y="490" font-size="25" fill="#c7cdf5" opacity="0.92"><tspan fill="#b6f34a">Intel Quick Sync</tspan>  &#183;  full-range brightness</text>
-  <text x="92" y="532" font-size="22" fill="#5a5f7d">the hardware Apple leaves asleep &#8212; woken up</text>
+  <text x="92" y="532" font-size="22" fill="#5a5f7d">the hardware Apple only wakes up for macOS</text>
 
   <!-- the panel motif, right -->
   <g transform="translate(858,236)">

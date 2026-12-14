@@ -192,7 +192,7 @@ cmdline: /EFI/imac-set-os/omarchy_linux-igpu.efi <DEFAULT CMDLINE> module_blackl
   BLAKE2b itself, which would roughly double its size. That has not been done.
 * `snd_hda_core.gpu_bind=0` must accompany `module_blacklist=i915`. Once the iGPU
   is visible, snd_hda_intel tries to bind to i915 and returns -EPROBE_DEFER until
-  i915 loads (`sound/hda/core/i915.c`, `snd_hdac_i915_init`) -- with i915
+  i915 loads (`sound/hda/core/i915.c`, `snd_hdac_i915_init`), so with i915
   blacklisted the whole PCH HD-audio controller, speakers and mics included,
   would never appear. `gpu_bind=0` makes `i915_gfx_present()` return false.
 * `module_blacklist=i915` is there so the first boot answers one question: does
@@ -264,7 +264,7 @@ Reading the result:
 | `v2: vendor ok, version ok` | present | it works. Next test: allow i915. |
 | `v…: … ok` | absent | the firmware takes the call but the iMac18,3 does not gate the iGPU on it, or decides before this point. OpenCore's `SignalAppleOS` is no later, so it would not help either. |
 | `protocol not found` | absent | the protocol is not reachable under OpenCore at this stage. Report it; don't touch OpenCore. |
-| variable missing | – | the loader never reached `StartImage` (the UKI was booted some other way?), or the firmware refused `SetVariable`. |
+| variable missing | n/a | the loader never reached `StartImage` (the UKI was booted some other way?), or the firmware refused `SetVariable`. |
 
 Remove the test (or let the next `limine-mkinitcpio` / kernel update drop
 the entry):
