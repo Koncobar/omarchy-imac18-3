@@ -2,6 +2,10 @@
 
 What changed for someone running the patcher, newest first. Small fixes count. The commit history has the detail.
 
+## 2026-12-15
+
+- **Audio works on kernel 7.3.** New `patches/cs8409-jacktbl-7.3.patch` ports the CS8409 driver to 7.3, where the HDA jack table became a linked list; `--apply audio` applies it after the headset-capture patch. Every change is guarded by the kernel version, so 7.1 and 7.2 build the same code as before. Built against linux-omarchy 7.3.6-17, the module has the same `srcversion` as the hand-ported driver this iMac has been running since the 7.3 update; without the patch the build stops at `cirrus_apple.h`. Upgrading from 7.2: run `--apply audio` along with `--apply 5k` before the first boot into 7.3 (the patcher lists both), because the copy DKMS kept from 7.2 does not have the port.
+
 ## 2026-12-14
 
 - **The one-line installer now clones this fork** (Koncobar/omarchy-imac18-3), the one with the Linux 7.3 port. An existing clone in `~/.local/share/omarchy-imac18-3` keeps pulling from wherever it was cloned from.

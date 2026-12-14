@@ -100,9 +100,12 @@ patch -p1 < patches/amdgpu-vce-suspend-in-reset.patch
 patch -p1 < patches/amdgpu-vce3-ring-align-mask.patch   # skip if the kernel already has the fix
 ```
 
-Audio is separate: **`cs8409-headset-capture.patch`** goes on top of
-jackdanyell's CS8409 driver (automatic mic switching, Apple EarPods buttons).
-The patcher's `audio` module applies it and builds the result with DKMS.
+Audio is separate. Two patches go on top of jackdanyell's CS8409 driver, in
+this order: **`cs8409-headset-capture.patch`** (automatic mic switching, Apple
+EarPods buttons) and **`cs8409-jacktbl-7.3.patch`**, which follows 7.3's change
+of the HDA jack table from an array to a linked list. The second is guarded by
+`LINUX_VERSION_CODE`, so the same tree builds on 7.1, 7.2 and 7.3. The
+patcher's `audio` module applies both and builds the result with DKMS.
 
 ## Trying a build without risking the working one
 

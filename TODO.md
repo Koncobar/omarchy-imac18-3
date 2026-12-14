@@ -44,12 +44,11 @@ too, which is most of the 5K module.
 
 ## Audio driver on kernel 7.3
 
-The pinned jackdanyell driver (`AUDIO_PIN` in `scripts/imac-patcher`) does not
-build on 7.3: the HDA jack table became a linked list (`codec->jacktbl`,
-`jacktbl_last`, `jacktbl_used` instead of the `jacktbl` array). A port of
-`patch_cirrus/cirrus_apple.h` guarded by `LINUX_VERSION_CODE >= 7.3` runs on the
-test machine. It belongs in the patcher as a patch applied after
-`cs8409-headset-capture.patch`, and upstream on the jackdanyell PR.
+`patches/cs8409-jacktbl-7.3.patch` ports jackdanyell's driver to 7.3's linked
+jack table (`codec->jacktbl`, `jacktbl_last`, `jacktbl_used`). It builds on
+7.3.6 to the same `srcversion` as the driver running on the test machine. Not
+yet offered upstream; it belongs on the jackdanyell PR next to the
+headset-capture patch.
 
 ## SD card reader
 

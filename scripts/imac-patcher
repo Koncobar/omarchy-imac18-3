@@ -72,9 +72,13 @@ AUDIO_REPO=https://github.com/jackdanyell/imac18-3-cs8409-linux-audio
 AUDIO_SRC="${CACHE}/imac18-3-cs8409-linux-audio"
 # jackdanyell commit our patch is verified against. Same model as the 5K side:
 # pristine upstream + our diff, so we track upstream without maintaining a fork.
-# When jackdanyell moves and the patch stops applying, re-verify and re-pin here.
+# When jackdanyell moves and the patches stop applying, re-verify and re-pin here.
 AUDIO_PIN=be90113
-AUDIO_PATCH="${REPO_DIR}/patches/cs8409-headset-capture.patch"
+# Our patches on top of the pin, applied in order: the headset-capture work,
+# then the Linux 7.3 jack-table port (guarded by LINUX_VERSION_CODE, so the
+# same tree still builds on 7.1 and 7.2).
+AUDIO_PATCHES=("${REPO_DIR}/patches/cs8409-headset-capture.patch"
+               "${REPO_DIR}/patches/cs8409-jacktbl-7.3.patch")
 AUDIO_DKMS=snd_hda_macbookpro
 AUDIO_DKMS_VER=0.2
 # DKMS sources live here; overridable only so the rival check can be tested.
@@ -211,7 +215,10 @@ mod_audio_preflight() {
 }
 mod_audio_apply() {
     mod_audio_preflight || { warn "preflight failed; nothing was changed."; return 1; }
-    [[ -f "$AUDIO_PATCH" ]] || { warn "audio patch missing: $AUDIO_PATCH"; return 1; }
+    local p
+    for p in "${AUDIO_PATCHES[@]}"; do
+        [[ -f "$p" ]] || { warn "audio patch missing: $p"; return 1; }
+    done
     # A prior install may be registered but broken (source dir vanished, e.g. it
     # lived in /tmp). Clear that first so the installer can re-register cleanly.
     if dkms status 2>/dev/null | grep -q "snd_hda_macbookpro.*broken"; then
@@ -230,14 +237,16 @@ mod_audio_apply() {
     git -C "$AUDIO_SRC" checkout -f --quiet "$AUDIO_PIN" 2>/dev/null \
         || { warn "upstream commit $AUDIO_PIN not found: jackdanyell history changed; re-pin AUDIO_PIN in this script"; return 1; }
     git -C "$AUDIO_SRC" clean -fdq
-    # Apply our patch on top. Fail loudly if it no longer applies rather than
+    # Apply our patches on top. Fail loudly if one no longer applies rather than
     # building a half-patched driver. Same discipline as the 5K version gate.
-    say "applying $(basename "$AUDIO_PATCH")"
-    if ! patch -d "$AUDIO_SRC" -p1 --dry-run --force < "$AUDIO_PATCH" >/dev/null 2>&1; then
-        warn "the audio patch does not apply to $AUDIO_PIN; it needs re-porting (see patches/)"
-        return 1
-    fi
-    patch -d "$AUDIO_SRC" -p1 --force < "$AUDIO_PATCH" >/dev/null || return 1
+    for p in "${AUDIO_PATCHES[@]}"; do
+        say "applying $(basename "$p")"
+        if ! patch -d "$AUDIO_SRC" -p1 --dry-run --force < "$p" >/dev/null 2>&1; then
+            warn "$(basename "$p") does not apply to $AUDIO_PIN; it needs re-porting (see patches/)"
+            return 1
+        fi
+        patch -d "$AUDIO_SRC" -p1 --force < "$p" >/dev/null || return 1
+    done
     ( cd "$AUDIO_SRC" && sudo ./install-imac18-3.sh ) || { warn "the DKMS build failed; see the output above (most often missing linux-headers for ${KREL})"; return 1; }
     # Verify DKMS actually registered for this kernel, so we never report success
     # while the stock in-kernel cs8409 (which drives no speakers) is all that's

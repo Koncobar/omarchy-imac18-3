@@ -61,7 +61,6 @@ Wi-Fi, Bluetooth, Ethernet, the webcam, keyboard and trackpad, USB and Thunderbo
 - **SD card reader.** The card is detected, then every data read times out. Not fixed; the investigation so far is in [TODO.md](TODO.md#sd-card-reader).
 - **Suspend and hibernate** hard-hang the machine, and only a power cycle recovers. The `suspend` module masks both.
 - **EarPods mic.** After the audio chip has been idle for a while, the first ~0.3 s of a headset-mic recording contains a loud burst as the chip powers up. Nothing is played into the earpieces.
-- **Audio on Linux 7.3.** Linux 7.3 turned the HDA jack table from an array into a linked list, and the pinned CS8409 driver does not build against it yet. On 7.3, `--apply audio` fails, and so does the DKMS rebuild when a working 7.2 install updates its kernel. The fix is a small change to the driver's `patch_cirrus/cirrus_apple.h`; it runs on the test machine but is not in the patcher yet.
 - **5K on Linux 7.3.** The firmware handoff at reboot and shutdown has not been checked on 7.3 yet. Two parts of taprobane99's 7.3 patch are also left out; see [TODO.md](TODO.md#5k-on-kernel-73).
 
 ## Kernel updates
@@ -72,7 +71,7 @@ The 5K patch lives in the `amdgpu` module, which a kernel update replaces with t
 2. Run the install command again. It updates the patcher, which sees the newly installed kernel and lists what is not built for it yet, usually just `5k`. Apply that.
 3. Reboot.
 
-The audio driver (DKMS) and macOS mode follow a new kernel on their own, and the patcher only checks them; the exception is the move to 7.3 described under [Known issues](#known-issues). If you reboot too early, you get one boot without 5K: run the patcher then.
+The audio driver (DKMS) and macOS mode follow a new kernel on their own, and the patcher only checks them. The move from 7.2 to 7.3 is the exception for audio: the driver source DKMS kept from a 7.2 install predates the 7.3 port and won't build, so the patcher lists `audio` next to `5k`; apply both. If you reboot too early, you get one boot without 5K: run the patcher then.
 
 The 5K module is built from the exact source of the installed kernel. For `linux-omarchy` that is the kernel.org release plus the omarchy-pkgs patch set at the commit that built the package, and the build refuses to install if its headers differ from the kernel's. A module built from plain kernel.org source loads, because the version string matches, and then hangs the boot on a black screen. The first build needs about 8 GB of disk and takes 20 to 40 minutes; later builds reuse the source tree.
 
