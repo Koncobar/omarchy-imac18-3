@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# imac-patcher — patch manager for the Apple iMac18,3 under Linux/Omarchy.
+# imac-patcher: patch manager for the Apple iMac18,3 under Linux/Omarchy.
 #
 # Every fix is a module implementing the same contract:
 #   mod_<id>_title / _tier / _desc   metadata
@@ -140,10 +140,10 @@ mod_audio_detect() {
 }
 mod_audio_preflight() {
     # The driver is a DKMS-built kernel module, and the upstream installer also
-    # downloads a kernel source tarball to build the HDA tree — so it needs the
+    # downloads a kernel source tarball to build the HDA tree, so it needs the
     # same headers + build tools as the 5K module, plus dkms/patch/git/wget/tar.
     # Without kernel headers the DKMS build fails deep in a compile and the only
-    # visible symptom is "partial / no sound" — check up front instead.
+    # visible symptom is "partial / no sound". Check up front instead.
     local ok=1 missing=() pkgs=() t
     for t in dkms patch git gcc make wget tar; do
         command -v "$t" >/dev/null || missing+=("$t")
@@ -196,13 +196,13 @@ mod_audio_preflight() {
                 sudo dkms install "${AUDIO_DKMS}/${AUDIO_DKMS_VER}" -k "$k" --force 2>&1 | tail -3
             done
         else
-            warn "left in place — a future kernel update may silently replace our driver with it"
+            warn "left in place; a future kernel update may silently replace our driver with it"
         fi
     fi
     if [[ -e "/usr/lib/modules/${TARGET_KREL}/build/Module.symvers" ]]; then
         say "kernel headers present"
     else
-        warn "linux-headers missing for ${TARGET_KREL} — the DKMS build would fail without them"
+        warn "linux-headers missing for ${TARGET_KREL}; the DKMS build would fail without them"
         if confirm "Install linux-headers now?"; then
             sudo pacman -S --needed --noconfirm linux-headers || ok=0
         else ok=0; fi
@@ -210,7 +210,7 @@ mod_audio_preflight() {
     return $(( 1 - ok ))
 }
 mod_audio_apply() {
-    mod_audio_preflight || { warn "preflight failed — nothing was changed."; return 1; }
+    mod_audio_preflight || { warn "preflight failed; nothing was changed."; return 1; }
     [[ -f "$AUDIO_PATCH" ]] || { warn "audio patch missing: $AUDIO_PATCH"; return 1; }
     # A prior install may be registered but broken (source dir vanished, e.g. it
     # lived in /tmp). Clear that first so the installer can re-register cleanly.
@@ -228,27 +228,27 @@ mod_audio_apply() {
     fi
     say "checking out pinned upstream commit $AUDIO_PIN"
     git -C "$AUDIO_SRC" checkout -f --quiet "$AUDIO_PIN" 2>/dev/null \
-        || { warn "upstream commit $AUDIO_PIN not found — jackdanyell history changed; re-pin AUDIO_PIN in this script"; return 1; }
+        || { warn "upstream commit $AUDIO_PIN not found: jackdanyell history changed; re-pin AUDIO_PIN in this script"; return 1; }
     git -C "$AUDIO_SRC" clean -fdq
     # Apply our patch on top. Fail loudly if it no longer applies rather than
-    # building a half-patched driver — same discipline as the 5K version gate.
+    # building a half-patched driver. Same discipline as the 5K version gate.
     say "applying $(basename "$AUDIO_PATCH")"
     if ! patch -d "$AUDIO_SRC" -p1 --dry-run --force < "$AUDIO_PATCH" >/dev/null 2>&1; then
-        warn "the audio patch does not apply to $AUDIO_PIN — it needs re-porting (see patches/)"
+        warn "the audio patch does not apply to $AUDIO_PIN; it needs re-porting (see patches/)"
         return 1
     fi
     patch -d "$AUDIO_SRC" -p1 --force < "$AUDIO_PATCH" >/dev/null || return 1
-    ( cd "$AUDIO_SRC" && sudo ./install-imac18-3.sh ) || { warn "the DKMS build failed — see the output above (most often missing linux-headers for ${KREL})"; return 1; }
+    ( cd "$AUDIO_SRC" && sudo ./install-imac18-3.sh ) || { warn "the DKMS build failed; see the output above (most often missing linux-headers for ${KREL})"; return 1; }
     # Verify DKMS actually registered for this kernel, so we never report success
     # while the stock in-kernel cs8409 (which drives no speakers) is all that's
-    # loaded — the exact "partial / no sound" state this is meant to prevent.
+    # loaded: the exact "partial / no sound" state this is meant to prevent.
     # The upstream installer builds for the running kernel. After an upgrade the
     # new kernel is installed but not running, so build for it as well -- audio
     # then works on its first boot instead of the one after.
     if kernel_pending; then
         say "also building for the pending kernel ${TARGET_KREL}"
         sudo dkms install "${AUDIO_DKMS}/${AUDIO_DKMS_VER}" -k "$TARGET_KREL" 2>&1 | tail -3 \
-            || warn "build for ${TARGET_KREL} failed — audio will be silent on its first boot"
+            || warn "build for ${TARGET_KREL} failed; audio will be silent on its first boot"
     fi
     local k bad=0 kernels=("$KREL")
     kernel_pending && kernels+=("$TARGET_KREL")
@@ -260,13 +260,13 @@ mod_audio_apply() {
     say "naming the device iMac Audio / iMac Microphone"
     install -Dm644 "$WP_NAMES_SRC" "$WP_NAMES" || return 1
     systemctl --user restart wireplumber 2>/dev/null || true
-    say "installed — reboot to load the new module"
+    say "installed; reboot to load the new module"
 }
 mod_audio_remove() {
     [[ -x "$AUDIO_SRC/install.cirrus.driver.sh" ]] && ( cd "$AUDIO_SRC" && sudo ./install.cirrus.driver.sh -r )
     sudo dkms remove "${AUDIO_DKMS}/${AUDIO_DKMS_VER}" --all 2>/dev/null || true
     rm -f "$WP_NAMES"; systemctl --user restart wireplumber 2>/dev/null || true
-    say "stock module restored — reboot to load it"
+    say "stock module restored; reboot to load it"
 }
 
 # ═══════════════════════ module: color ═════════════════════════════════════
@@ -286,7 +286,7 @@ mod_color_apply() {
         # add cm to the active (uncommented) hl.monitor line
         sed -i '/^hl\.monitor({/ s/ })$/, cm = "dp3" })/' "$MONITORS_LUA"
     fi
-    grep -q 'cm = "dp3"' "$MONITORS_LUA" || { warn "could not edit $MONITORS_LUA — do it by hand"; return 1; }
+    grep -q 'cm = "dp3"' "$MONITORS_LUA" || { warn "could not edit $MONITORS_LUA; do it by hand"; return 1; }
     # a 10-bit panel; declared for what it is, not as a fix
     if grep -q 'bitdepth = ' "$MONITORS_LUA"; then sed -i 's/bitdepth = [0-9]*/bitdepth = 10/' "$MONITORS_LUA"
     else sed -i '/^hl\.monitor({/ s/ })$/, bitdepth = 10 })/' "$MONITORS_LUA"; fi
@@ -327,7 +327,7 @@ mod_vram_apply() {
 }
 mod_vram_remove() {
     rm -f "$VRAM_ENV"; systemctl --user daemon-reload; vram_restart_users
-    say "removed — ggml tools may use the CPU-visible window again"
+    say "removed; ggml tools may use the CPU-visible window again"
 }
 
 # ═══════════════════════ module: record ════════════════════════════════════
@@ -605,12 +605,12 @@ mod_gpureset_apply() {
     sudo install -Dm644 "$GPURESET_UNIT_SRC" "$GPURESET_UNIT" || return 1
     sudo install -Dm755 "$GPURESET_BIN_SRC" "$GPURESET_BIN" || return 1
     sudo udevadm control --reload && sudo systemctl daemon-reload
-    say "armed — a GPU reset now ends at the login screen, not a black screen"
+    say "armed: a GPU reset now ends at the login screen, not a black screen"
 }
 mod_gpureset_remove() {
     sudo rm -f "$GPURESET_RULE" "$GPURESET_UNIT" "$GPURESET_BIN"
     sudo udevadm control --reload; sudo systemctl daemon-reload
-    say "removed — after a GPU reset the session is left as the driver leaves it"
+    say "removed: after a GPU reset the session is left as the driver leaves it"
 }
 
 # ═══════════════════════ module: macos ═════════════════════════════════════
@@ -732,7 +732,7 @@ mod_suspend_detect() {
     else echo not-applied; fi
 }
 mod_suspend_apply()  { sudo systemctl mask "${SLEEP_TARGETS[@]}"; }
-mod_suspend_remove() { sudo systemctl unmask "${SLEEP_TARGETS[@]}"; warn "sleep re-enabled — it is known to hang this machine"; }
+mod_suspend_remove() { sudo systemctl unmask "${SLEEP_TARGETS[@]}"; warn "sleep re-enabled; it is known to hang this machine"; }
 
 # ═══════════════════════ module: boot ══════════════════════════════════════
 HYGIENE_HOOK=/etc/boot/hooks/post.d/95-limine-esp-hygiene
@@ -796,7 +796,7 @@ EOF
     say "installing the ESP hygiene hook"
     sudo install -m755 "${SCRIPT_DIR}/95-limine-esp-hygiene" "$HYGIENE_HOOK"
     sudo sync
-    say "done — the boot menu will now show on every boot route"
+    say "done: the boot menu will now show on every boot route"
 }
 
 mod_boot_remove() {
@@ -837,9 +837,9 @@ mod_5k_preflight() {
         warn "It needs re-porting by hand first (see patches/README.md RULE 1)."
         ok=0
     else
-        say "kernel ${TARGET_KREL} — supported"
+        say "kernel ${TARGET_KREL}: supported"
     fi
-    kernel_pending && say "building for ${TARGET_KREL}, not the running ${KREL} — it takes effect on reboot"
+    kernel_pending && say "building for ${TARGET_KREL}, not the running ${KREL}; it takes effect on reboot"
     # Build dependencies. The underlying installer only checks gcc, so a missing
     # bc/pahole surfaces as a confusing failure 20 minutes into a compile.
     local t
@@ -872,17 +872,17 @@ mod_5k_preflight() {
     local free_gb
     free_gb=$(df --output=avail -BG "$HOME" 2>/dev/null | tail -1 | tr -dc 0-9)
     if (( ${free_gb:-0} >= 8 )); then say "disk space: ${free_gb}G free"
-    else warn "only ${free_gb:-?}G free — the kernel source tree needs roughly 8G"; ok=0; fi
+    else warn "only ${free_gb:-?}G free; the kernel source tree needs roughly 8G"; ok=0; fi
     # A pre-populated tree makes this minutes instead of tens of minutes.
     if [[ -d "${HOME}/.cache/kernel-5k-build/linux-${TARGET_KREL%%-*}" ]]; then
-        say "kernel source already prepared — build will be quick"
+        say "kernel source already prepared; build will be quick"
     else
         say "kernel source will be downloaded (~150M) and built: expect 20-40 min"
     fi
     return $(( 1 - ok ))
 }
 mod_5k_apply() {
-    mod_5k_preflight || { warn "preflight failed — nothing was changed."; return 1; }
+    mod_5k_preflight || { warn "preflight failed; nothing was changed."; return 1; }
     printf '\n\033[1mRestore at any time:\033[0m  %s --remove 5k\n\n' "$0"
     confirm "Build and install the patched amdgpu module?" || return 1
     local log="$LOGDIR/apply-5k-$(date +%Y%m%d-%H%M%S).log"
@@ -979,7 +979,7 @@ state_label() {
         applied)     printf '\033[1;32m✓ applied\033[0m' ;;
         not-applied) printf '\033[0;37m· not applied\033[0m' ;;
         partial)     printf '\033[1;33m⚠ partial\033[0m' ;;
-        n/a)         printf '\033[0;37m— n/a\033[0m' ;;
+        n/a)         printf '\033[0;37m○ n/a\033[0m' ;;
     esac
 }
 # After a kernel upgrade the machine will boot a kernel whose modules we have
@@ -991,15 +991,15 @@ kernel_banner() {
     audio_installed_is_ours "$TARGET_KREL" || gaps+=(audio)
     warn "kernel ${TARGET_KREL} is installed; you are running ${KREL}. A reboot is pending."
     if (( ${#gaps[@]} )); then
-        warn "not built for it yet: ${gaps[*]} — apply these BEFORE you reboot:"
+        warn "not built for it yet: ${gaps[*]}. Apply these BEFORE you reboot:"
         printf '     %s --apply %s\n' "$0" "${gaps[*]}"
     else
-        say "5K and audio are already built for ${TARGET_KREL} — safe to reboot."
+        say "5K and audio are already built for ${TARGET_KREL}; safe to reboot."
     fi
     echo
 }
 show_status() {
-    hdr "imac-patcher — ${product}, kernel ${KREL}"
+    hdr "imac-patcher · ${product} · kernel ${KREL}"
     kernel_banner
     local m st tier
     for m in "${MODULES[@]}"; do
@@ -1013,12 +1013,12 @@ show_status() {
 run_module() {   # $1 = apply|remove, $2 = id
     local action=$1 id=$2 st
     st="$("mod_${id}_detect")"
-    [[ $st == n/a ]] && { say "${id}: not applicable on this machine — skipping"; return 0; }
-    if [[ $action == apply && $st == applied ]]; then say "${id}: already applied — skipping"; return 0; fi
-    if [[ $action == remove && $st == not-applied ]]; then say "${id}: not applied — nothing to remove"; return 0; fi
+    [[ $st == n/a ]] && { say "${id}: not applicable on this machine, skipping"; return 0; }
+    if [[ $action == apply && $st == applied ]]; then say "${id}: already applied, skipping"; return 0; fi
+    if [[ $action == remove && $st == not-applied ]]; then say "${id}: not applied, nothing to remove"; return 0; fi
     hdr "$( [[ $action == apply ]] && echo Applying || echo Removing ): $("mod_${id}_title")"
     if "mod_${id}_${action}"; then
-        say "${id}: ${action} finished — now $("mod_${id}_detect")"
+        say "${id}: ${action} finished, now $("mod_${id}_detect")"
     else
         warn "${id}: ${action} failed (see messages above)"; return 1
     fi
@@ -1065,7 +1065,7 @@ case "$sel" in
     "Choose patches to apply")
         avail=(); for m in "${MODULES[@]}"; do
             st=$("mod_${m}_detect"); [[ $st == applied || $st == n/a ]] && continue
-            avail+=("${m} — $("mod_${m}_title")$([[ $("mod_${m}_tier") == boot ]] && echo '  [boot]')")
+            avail+=("$(printf '%-11s' "$m")$("mod_${m}_title")$([[ $("mod_${m}_tier") == boot ]] && echo '  [boot]')")
         done
         (( ${#avail[@]} )) || { say "everything applicable is already applied"; exit 0; }
         if ((HAVE_GUM)); then picks=$(gum choose --no-limit "${avail[@]}"); else
@@ -1073,7 +1073,7 @@ case "$sel" in
         while read -r line; do [[ -n $line ]] && run_module apply "${line%% *}"; done <<<"$picks" ;;
     "Remove a patch")
         avail=(); for m in "${MODULES[@]}"; do
-            [[ $("mod_${m}_detect") =~ ^(applied|partial)$ ]] && avail+=("${m} — $("mod_${m}_title")")
+            [[ $("mod_${m}_detect") =~ ^(applied|partial)$ ]] && avail+=("$(printf '%-11s' "$m")$("mod_${m}_title")")
         done
         (( ${#avail[@]} )) || { say "nothing to remove"; exit 0; }
         if ((HAVE_GUM)); then pick=$(gum choose "${avail[@]}"); else

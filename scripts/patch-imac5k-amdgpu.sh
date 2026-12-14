@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# patch-imac5k-amdgpu.sh — build a patched amdgpu module for the running kernel
+# patch-imac5k-amdgpu.sh: build a patched amdgpu module for the running kernel
 # (or --kernel <release>) and swap it in, WITHOUT installing a second kernel.
 #
 # What it does:
@@ -15,16 +15,16 @@
 # Re-run it after a kernel update to rebuild for the new kernel.
 #   Restore the stock module any time with:  sudo ./patch-imac5k-amdgpu.sh --restore
 #
-# ── HONEST LIMITS — READ THESE ─────────────────────────────────────────────
-# * The patch is version-specific. It is verified for kernels 7.1.x-7.2.x. On a kernel
-#   whose amdgpu source differs enough (e.g. a future 7.3+), the patch will
+# ── Limits ─────────────────────────────────────────────────────────────────
+# * The patch is version-specific. It is verified for kernels 7.1.x, 7.2.x and 7.3.x.
+#   On a kernel whose amdgpu source differs enough (e.g. a future 7.4), the patch will
 #   FAIL TO APPLY and this script aborts cleanly without touching anything.
-#   That case needs a human to re-port the patch — it is not a "just re-run" fix.
+#   That case needs a human to re-port the patch; it is not a "just re-run" fix.
 # * This replaces a core GPU module on your real system. If the built module
 #   fails to load, you get software rendering until you --restore (your desktop
 #   still boots). Try a new build from its own boot entry first
 #   (scripts/imac-alt-entry), never over your only working module.
-# * Needs ~8 GB free and 20–40 min of compile time (amdgpu/display is large).
+# * Needs ~8 GB free and 20-40 min of compile time (amdgpu/display is large).
 # ───────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -116,22 +116,22 @@ find_amdgpu() { find "$(dirname "$MODDIR")" -maxdepth 2 -name 'amdgpu.ko*' ! -na
 if [[ $RESTORE -eq 1 ]]; then
 	AMDKO="$(find_amdgpu)" || true
 	BAK="${AMDKO}.stock-backup"
-	[[ -f "$BAK" ]] || die "no backup found at ${BAK} — nothing to restore"
+	[[ -f "$BAK" ]] || die "no backup found at ${BAK}; nothing to restore"
 	say "restoring stock amdgpu module"
 	cp -v "$BAK" "$AMDKO"
 	depmod "$KREL"
 	say "rebuilding initramfs"
 	if command -v limine-mkinitcpio >/dev/null; then limine-mkinitcpio; else mkinitcpio -P; fi
-	say "done — reboot to run the stock module. (You may also want to remove amdgpu.tiled_stitch from your cmdline.)"
+	say "done. Reboot to run the stock module. (You may also want to remove amdgpu.tiled_stitch from your cmdline.)"
 	exit 0
 fi
 
 # ── sanity / version gate ──────────────────────────────────────────────────
 [[ -f "$PATCH_FILE" ]] || die "patch not found: $PATCH_FILE"
 if [[ "$KREL" == "$RUNNING_KREL" ]]; then
-	say "target kernel: ${KREL} (running)  — source ${KVER}, series ${KSERIES}"
+	say "target kernel: ${KREL} (running), source ${KVER}, series ${KSERIES}"
 else
-	say "target kernel: ${KREL} (NOT running; you are on ${RUNNING_KREL})  — source ${KVER}, series ${KSERIES}"
+	say "target kernel: ${KREL} (NOT running; you are on ${RUNNING_KREL}), source ${KVER}, series ${KSERIES}"
 	say "pre-building: the module is installed for ${KREL} and takes effect when you boot it"
 fi
 if [[ " ${PATCH_KVER_SUPPORTED} " != *" ${KSERIES} "* ]]; then
@@ -230,7 +230,7 @@ expected_stamps() {
 sorted_expected_stamps() { expected_stamps | sort; }
 if [[ -d "$SRC" ]]; then
 	if [[ "$(ls "$SRC/$STAMPDIR" 2>/dev/null | sort)" != "$(sorted_expected_stamps)" ]]; then
-		say "existing ${SRC} tree does not carry this patch set — extracting fresh"
+		say "existing ${SRC} tree does not carry this patch set; extracting fresh"
 		rm -rf "$SRC"
 	fi
 fi
@@ -268,7 +268,7 @@ scripts/config --disable LOCALVERSION_AUTO 2>/dev/null || true
 scripts/config --set-str LOCALVERSION "" 2>/dev/null || true
 make olddefconfig >/dev/null
 BUILTREL="$(make -s kernelrelease)"
-[[ "$BUILTREL" == "$KREL" ]] || die "computed kernelrelease '$BUILTREL' != target '$KREL' — refusing to build a module that won't load"
+[[ "$BUILTREL" == "$KREL" ]] || die "computed kernelrelease '$BUILTREL' != target '$KREL'; refusing to build a module that won't load"
 say "kernelrelease matches target kernel: $BUILTREL"
 
 # ── apply the 5K patch stack (idempotent: skip if already applied) ─────────
@@ -284,7 +284,7 @@ apply_patch() {          # apply_patch <file> <label>
 	mkdir -p "$STAMPDIR"
 
 	if [[ -f "$stamp" ]]; then
-		say "${label} already applied — reusing"
+		say "${label} already applied, reusing"
 		return
 	fi
 	# Already in this kernel (a backport landed in a stable release): reversing
@@ -330,7 +330,7 @@ say "headers match ${KREL} exactly"
 # ── build just the amdgpu module ───────────────────────────────────────────
 say "preparing build (fast)"
 make modules_prepare >/dev/null
-say "building amdgpu module — this is the slow part (~20-40 min)"
+say "building amdgpu module; this is the slow part (~20-40 min)"
 make -j"$(nproc)" M=drivers/gpu/drm/amd/amdgpu modules \
 	|| make -j"$(nproc)" drivers/gpu/drm/amd/amdgpu/amdgpu.ko \
 	|| die "module build failed"
@@ -340,7 +340,7 @@ BUILT="$(find drivers/gpu/drm/amd/amdgpu -name amdgpu.ko | head -1)"
 
 # quick sanity: vermagic must match the target kernel or it won't load
 VM="$(modinfo -F vermagic "$BUILT" 2>/dev/null | awk '{print $1}')"
-[[ "$VM" == "$KREL" ]] || die "built vermagic '$VM' != target '$KREL' — this module would not load. Nothing installed."
+[[ "$VM" == "$KREL" ]] || die "built vermagic '$VM' != target '$KREL'; this module would not load. Nothing installed."
 
 if [[ $BUILD_ONLY -eq 1 ]]; then
 	say "build-only: nothing installed. Module: $PWD/$BUILT"
@@ -387,7 +387,7 @@ for shadow in /boot/EFI/limine/limine.conf /boot/EFI/BOOT/limine.conf \
 done
 
 # Refresh the fallback boot path too. On machines still using the old bypass,
-# \EFI\BOOT\BOOTX64.EFI is a COPY of the UKI (an earlier bypass of Limine), not the Limine binary — so if
+# \EFI\BOOT\BOOTX64.EFI is a COPY of the UKI (an earlier bypass of Limine), not the Limine binary, so if
 # the firmware takes the fallback path it boots whatever UKI was current when
 # that copy was made. Leaving it stale means booting the previous initramfs,
 # with the previous amdgpu module baked in, and wondering why nothing changed.

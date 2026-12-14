@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# vce-stress — throw one video at the VCE encoder every way that has ever been
+# vce-stress: throw one video at the VCE encoder every way that has ever been
 # implicated in a hang, and stop at the first "ring vce0 timeout".
 #
 # Meant to run OUTSIDE the graphical session, because a hang now resets the GPU

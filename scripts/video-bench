@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# video-bench — apples-to-apples video encode/decode benchmark for the iMac18,3:
+# video-bench: apples-to-apples video encode/decode benchmark for the iMac18,3:
 # AMD Radeon Pro 575 (VA-API, amdgpu), Intel HD 630 (VA-API, i915) and the CPU,
 # all fed the exact same lossless test sources and the same rate targets.
 #
@@ -14,7 +14,7 @@
 #   e4 HEVC  2160p30 12 Mb/s     (hevc_vaapi | libx265 fast)
 #   e5 H.264 1440p60 12 Mb/s     screen-recording case (what gpu-screen-recorder does)
 #   d1-d3 H.264 / HEVC / VP9 2160p30 decode throughput to null ("unsupported" when
-#         the device has no hardware decoder for it — no silent software fallback)
+#         the device has no hardware decoder for it; no silent software fallback)
 # Rate control is the same everywhere: -b:v R -maxrate R -bufsize 2R, 2 s GOP
 # (VA-API picks CBR from that; x264/x265 run ABR with a VBV cap at R).
 #
@@ -114,14 +114,14 @@ mkdir -p "$SRC" "$OUT" "$RES" || die "cannot create $WORKDIR"
 TSV="$RES/video-bench_${DEVICE}_${STAMP}.tsv"
 
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/video-bench.lock"
-flock -n 9 || die "another video-bench run holds the lock — not running two at once"
+flock -n 9 || die "another video-bench run holds the lock; not running two at once"
 
 # ------------------------------------------------------------ kernel watch ---
 CUR=$(journalctl -k -n0 --show-cursor -q --no-pager 2>/dev/null | sed -n 's/^-- cursor: //p')
 HANG_RE='ring [[:alnum:]_.]+ timeout|GPU HANG|GPU reset begin|gpu hang'
 klog() { [[ -n $CUR ]] && journalctl -k --after-cursor="$CUR" -q --no-pager 2>/dev/null; }
 hung() { [[ $DEVICE != cpu ]] && klog | grep -qE "$HANG_RE"; }
-[[ -n $CUR ]] || echo "warning: cannot read the kernel journal — hang watch disabled (timeouts still apply)"
+[[ -n $CUR ]] || echo "warning: cannot read the kernel journal; hang watch disabled (timeouts still apply)"
 
 # ------------------------------------------------------- GPU client activity ---
 # Snapshot of DRM engine busy-time counters (ns) of every client on our device.
@@ -197,7 +197,7 @@ run_ff() {
 
 abort_on_hang() {   # <test name>
   ((R_HUNG)) || return 0
-  echo; echo "*** GPU ring timeout / hang during: $1 — stopping (results so far: $TSV) ***"
+  echo; echo "*** GPU ring timeout / hang during: $1, stopping (results so far: $TSV) ***"
   sleep 15; klog | grep -E "$HANG_RE|GPU reset|VRAM is lost|blocked for more than" | sed -E 's/^.*kernel: +/  /' | head -12
   echo "# ABORTED: ring timeout during $1" >> "$TSV"
   exit 2
@@ -258,7 +258,7 @@ ensure_sources() {
   ((${#missing[@]})) || return 0
   [[ -r $SCREEN_CLIP && -r $CAMERA_CLIP ]] || die "set VIDEO_BENCH_SCREEN_CLIP and VIDEO_BENCH_CAMERA_CLIP to two readable videos (a screen recording and 4K camera footage) to build the test sources"
   local avail; avail=$(df --output=avail -B1M "$SRC" | tail -1)
-  ((avail > 6000)) || die "only ${avail} MiB free in $SRC — need ~6 GB for the sources"
+  ((avail > 6000)) || die "only ${avail} MiB free in $SRC; need ~6 GB for the sources"
   echo "Generating test sources in $SRC (${missing[*]}; one-time, deterministic):"
   [[ -s $SRC/MANIFEST.tsv ]] || printf 'name\tfile\tframes\tframes_md5\trecipe\n' > "$SRC/MANIFEST.tsv"
   for n in "${missing[@]}"; do sed -i "/^$n\t/d" "$SRC/MANIFEST.tsv"; gen_one "$n" "${SRCFILE[$n]}"; done
@@ -402,10 +402,10 @@ if [[ -n $PDEV ]]; then
   BG_NOTE=$(awk '$4 >= 0.5 { printf "%s%s(%s) %s %s%%", sep, $2, $1, $3, $4; sep = ", " }' <<< "$PRE")
   echo "  other GPU clients (3 s sample, >=0.5% busy): ${BG_NOTE:-none}"
   # Another encoder on the same engine would corrupt the numbers and is the one
-  # thing the VCE hang history says never to do — refuse. (amdgpu: enc = VCE,
+  # thing the VCE hang history says never to do, so refuse. (amdgpu: enc = VCE,
   # enc_1 = UVD-encode; i915: video = VCS, shared by decode and encode.)
   if awk '($3 ~ /^enc/ || $3 ~ /^video/) && $4 >= 1 { f = 1 } END { exit !f }' <<< "$PRE"; then
-    ((FORCE)) || die "another process is using the encode engine (above) — stop it or pass --force"
+    ((FORCE)) || die "another process is using the encode engine (above); stop it or pass --force"
     echo "  --force: continuing despite encode-engine activity"
   fi
 fi
@@ -417,7 +417,7 @@ IDLE_W="n/a"
 if [[ $POWER_MODE == hwmon ]]; then
   IDLE_W=$(for _ in 1 2 3 4 5 6; do cat "$POWER_FILE"; sleep 0.5; done | awk '{ s += $1 } END { printf "%.1f", s / NR / 1e6 }')
 fi
-echo "  power source: $POWER_MODE ${POWER_FILE:-(none readable — power reported as n/a)}  idle: $IDLE_W W"
+echo "  power source: $POWER_MODE ${POWER_FILE:-(none readable, power reported as n/a)}  idle: $IDLE_W W"
 
 VA=$(va_driver)
 {
@@ -447,7 +447,7 @@ if [[ $DEVICE == cpu ]]; then
     enc_test e3 s1080p60 5000 hevc libx265 fast
     enc_test e4 s2160p30 12000 hevc libx265 fast
   else
-    echo "  e3/e4: libx265 not available in this ffmpeg — skipped"
+    echo "  e3/e4: libx265 not available in this ffmpeg, skipped"
   fi
   enc_test e5 s1440p60 12000 h264 libx264 veryfast
 else
@@ -466,7 +466,7 @@ ELAPSED=$((SECONDS - T_START))
 echo "# finished $(date -Is) elapsed_s=$ELAPSED" >> "$TSV"
 
 echo
-echo "Results — $DEVICE, $(uname -r), ${VA:-sw}, $(date +%F)"
+echo "Results: $DEVICE, $(uname -r), ${VA:-sw}, $(date +%F)"
 printf '%s\n' "${ROWS[@]}" | awk -F'\t' '
   function d(x) { return x == "" ? "-" : x }
   BEGIN { OFS = "\t"; print "test", "encoder", "preset", "res@fps", "target", "fps", "xRT", "cpu%", "net%", "W", "kb/s", "VMAF", "PSNR-Y", "SSIM", "bgMedia%", "status" }

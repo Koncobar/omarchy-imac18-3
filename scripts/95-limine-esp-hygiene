@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 95-limine-esp-hygiene — install to /etc/boot/hooks/post.d/
+# 95-limine-esp-hygiene: install to /etc/boot/hooks/post.d/
 #
 # Keeps the ESP in the shape Limine and Omarchy expect, after every run of
 # limine-mkinitcpio or limine-snapper-sync (both run /etc/boot/hooks/post.d/*).

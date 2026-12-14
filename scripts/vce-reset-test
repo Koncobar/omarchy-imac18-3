@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# vce-reset-test — make the GPU reset on purpose and report whether it recovers.
+# vce-reset-test: make the GPU reset on purpose and report whether it recovers.
 #
 # Run from a TTY (Ctrl+Alt+F3) on the boot entry under test, never from the
 # desktop: a reset kills the graphics session by design ("VRAM is lost"), so
@@ -87,13 +87,13 @@ if (( reset_happened )); then
   echo; klog | grep -E 'ring .* timeout|suspend of IP block|GPU reset|GPU pre asic|VRAM is lost|resume of IP block|blocked for more than|last message was failed|ring .* test failed|ib (ring )?test' | sed -E 's/^.*kernel: +/  /' | head -24
   echo "  IB test: $ib"; echo
   L=$(klog)
-  if grep -q 'blocked for more than' <<<"$L"; then say "FAIL: hung task — the reset did not complete"
+  if grep -q 'blocked for more than' <<<"$L"; then say "FAIL: hung task; the reset did not complete"
   elif ! grep -qE 'GPU reset succeeded' <<<"$L"; then say "FAIL: no 'GPU reset succeeded' in the log"
   elif grep -q 'last message was failed' <<<"$L"; then say "FAIL: reset completed but the SMU is not answering (GPU dead)"
   elif grep -qE 'resume of IP block .* failed|GPU reset\([0-9]+\) failed' <<<"$L"; then say "FAIL: a block failed to resume after the reset"
   elif grep -qiE 'fail' <<<"$ib"; then say "FAIL: reset completed but the IB test fails"
   else say "PASS: the GPU reset and came back (SMU answering, IB test ok)"; fi
 else
-  say "NO HANG in $ROUNDS rounds of ${#CLIPS[@]} clips — try:  sudo $0 --trigger-encoding"
+  say "NO HANG in $ROUNDS rounds of ${#CLIPS[@]} clips. Try:  sudo $0 --trigger-encoding"
 fi
 say "reboot with:  systemctl reboot"

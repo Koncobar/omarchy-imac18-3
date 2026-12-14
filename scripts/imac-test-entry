@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# imac-test-entry — boot a risky amdgpu build from its own Limine entry, so the
+# imac-test-entry: boot a risky amdgpu build from its own Limine entry, so the
 # default entry always stays on something known to work.
 #
 # The problem this solves: installing a patched amdgpu module overwrites the
 # live one and rebuilds the UKI in place. If the new module is bad you have no
-# "boot the old one" option — only a full subvolume rollback or a USB stick.
+# "boot the old one" option, only a full subvolume rollback or a USB stick.
 # Snapper snapshots don't fill the gap either: they're read-only, so they give
 # you a rescue shell rather than a working desktop.
 #
@@ -16,7 +16,7 @@
 #
 # The module is baked into the initramfs (MODULES=(amdgpu) + the kms hook), so
 # whichever entry you pick decides which module loads. If the test entry
-# misbehaves, reboot and take the default — nothing to restore.
+# misbehaves, reboot and take the default; nothing to restore.
 #
 # The test entry is appended to limine.conf by hand, and limine.conf is
 # auto-generated, so a regeneration may drop it. Observed so far: it survives
@@ -153,7 +153,7 @@ describe_module() {  # describe_module <path-to-.ko.zst>
 	# NB: capture then match. "strings ... | grep -q" is unsafe under
 	# `set -o pipefail`: grep -q exits on the first match, strings takes
 	# SIGPIPE, and pipefail then reports the pipeline as failed even though
-	# the match succeeded — so every module reads as "stock".
+	# the match succeeded, so every module reads as "stock".
 	syms="$(strings "$ko" 2>/dev/null || true)"
 	# Two builds can carry the same fix strings and differ only in code, so
 	# always show the module's srcversion as well. modinfo needs the
@@ -188,13 +188,13 @@ the installed module."
 	remove_test_entry
 	append_test_entry
 
-	say "done — default boots known-good, '$MARKER' boots the build under test"
+	say "done: default boots known-good, '$MARKER' boots the build under test"
 	"$0" status
 	;;
 
 promote)
 	need_root "$@"
-	has_test_entry || die "no test entry present — nothing to promote"
+	has_test_entry || die "no test entry present; nothing to promote"
 	[[ -f $TESTUKI ]] || die "no test UKI at $TESTUKI"
 
 	say "promoting the test build to the permanent default"
@@ -208,7 +208,7 @@ promote)
 	remove_test_entry
 	rm -f "$TESTUKI"
 
-	say "done — the tested build is now the default; test entry removed"
+	say "done: the tested build is now the default; test entry removed"
 	"$0" status
 	;;
 
@@ -217,7 +217,7 @@ drop)
 	say "discarding the test build"
 	remove_test_entry
 	rm -f "$TESTUKI"
-	say "done — default is unchanged and still known-good"
+	say "done: default is unchanged and still known-good"
 	"$0" status
 	;;
 

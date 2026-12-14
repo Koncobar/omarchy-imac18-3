@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# imac-alt-entry — boot ANY amdgpu build from its own Limine entry, without
+# imac-alt-entry: boot any amdgpu build from its own Limine entry, without
 # touching /usr/lib/modules, the default UKI, or any other test entry.
 #
 # Complements imac-test-entry (which swaps the default and the single test
@@ -155,7 +155,7 @@ add)
 	esac
 
 	vm="$(modinfo -F vermagic "$MOD" 2>/dev/null | awk '{print $1}')"
-	[[ $vm == "$KREL" ]] || die "module vermagic '$vm' != running kernel '$KREL' — it would fail to load"
+	[[ $vm == "$KREL" ]] || die "module vermagic '$vm' != running kernel '$KREL'; it would fail to load"
 
 	say "staging a private copy of the $KREL module tree"
 	ALT="$WORK/root"; mkdir -p "$ALT/usr/lib/modules"; ln -s usr/lib "$ALT/lib"
@@ -175,14 +175,14 @@ add)
 	say "verifying the UKI carries exactly the module you gave"
 	uki_module "$WORK/uki.efi" "$WORK/inside.ko.zst" || die "no amdgpu module found inside the built UKI"
 	[[ "$(zstd -dcf "$WORK/inside.ko.zst" | b2sum)" == "$(zstd -dcf "$MOD" | b2sum)" ]] \
-		|| die "module inside the UKI differs from the one given — refusing to install"
+		|| die "module inside the UKI differs from the one given; refusing to install"
 	emb="$(objcopy -O binary --only-section=.cmdline "$WORK/uki.efi" /dev/stdout 2>/dev/null | tr -d '\0' | sed 's/[[:space:]]*$//')"
 	[[ $emb == "$CMDLINE" ]] || die "embedded cmdline mismatch"
 
 	mkdir -p "$UKIDIR"; install -m700 "$WORK/uki.efi" "$UKI"; sync
 	remove_entry "$NAME"; add_entry "$NAME" "$UKI" "$CMDLINE" "$(basename "$SRC")"
 	sync_conf
-	say "done — '$(marker "$NAME")' boots $(module_desc "$MOD"); default entry untouched"
+	say "done: '$(marker "$NAME")' boots $(module_desc "$MOD"); default entry untouched"
 	"$0" list
 	;;
 
@@ -218,7 +218,7 @@ promote)
 	remove_entry "$NAME"; rm -f "$UKI"
 	repin_orphans
 	sync_conf
-	say "done — the default now boots what '$(marker "$NAME")' booted; that entry removed. Undo: sudo $0 add <name> $CUR.prev-promote, then promote it."
+	say "done: the default now boots what '$(marker "$NAME")' booted; that entry removed. Undo: sudo $0 add <name> $CUR.prev-promote, then promote it."
 	"$0" list
 	;;
 

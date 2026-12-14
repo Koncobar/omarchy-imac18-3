@@ -50,7 +50,7 @@ mod_eq_apply() {
         systemctl --user disable --now filter-chain.service &>/dev/null
     fi
 
-    omarchy-audio-tuning on || { warn "omarchy-audio-tuning refused — see the message above"; return 1; }
+    omarchy-audio-tuning on || { warn "omarchy-audio-tuning refused; see the message above"; return 1; }
 
     # The codec publishes itself as its part number, "CS8409/CS42L83 Analog".
     say "installing readable device names"
@@ -58,7 +58,7 @@ mod_eq_apply() {
     systemctl --user restart wireplumber || true
 
     if omarchy-audio-tuning fronted-sink >/dev/null 2>&1; then
-        say "one output, named iMac Audio — the bare codec is hidden behind it"
+        say "one output, named iMac Audio; the bare codec is hidden behind it"
     else
         warn "the tuning sink is not fronting the hardware; the output list will still show both"
     fi
@@ -68,5 +68,5 @@ mod_eq_remove() {
     omarchy-audio-tuning off || true
     [[ -d "$EQ_TUNING_DEST" ]] && sudo rm -rf "$EQ_TUNING_DEST"
     sudo rm -rf "$EQ_TUNING_KEEP" "$EQ_TUNING_HOOK"
-    say "tuning removed — output goes straight to the codec again"
+    say "tuning removed; output goes straight to the codec again"
 }
